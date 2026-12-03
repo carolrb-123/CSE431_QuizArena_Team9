@@ -46,3 +46,19 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+# Secrets / signing
+*.jks
+*.keystore
+key.properties
+.env
+.env.*
+**/service-account*.json
+
+# Test output
+scripts/logs/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
