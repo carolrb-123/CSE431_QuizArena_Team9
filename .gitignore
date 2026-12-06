@@ -62,3 +62,4 @@ scripts/logs/
 .DS_Store
 Thumbs.db
 
+lib\firebase_options.dart
