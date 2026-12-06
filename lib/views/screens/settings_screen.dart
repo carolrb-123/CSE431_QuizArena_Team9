@@ -1,0 +1,71 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../view_models/auth_view_model.dart';
+import '../../view_models/settings_view_model.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<AuthViewModel>().user;
+    final settings = context.watch<SettingsViewModel>();
+    final colors = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Card(
+            color: colors.primaryContainer,
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: colors.primary,
+                foregroundColor: colors.onPrimary,
+                child: Text(
+                  (user?.displayName?.isNotEmpty ?? false)
+                      ? user!.displayName![0].toUpperCase()
+                      : '?',
+                ),
+              ),
+              title: Text(user?.displayName ?? 'Player'),
+              subtitle: Text(user?.email ?? ''),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text('Appearance', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+          SegmentedButton<ThemeMode>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+              ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+              ButtonSegment(value: ThemeMode.system, label: Text('System')),
+            ],
+            selected: {settings.themeMode},
+            onSelectionChanged: (modes) {
+              settings.setThemeMode(modes.first);
+            },
+          ),
+          const SizedBox(height: 24),
+          Text('Coming later', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          // TODO: Add voice controls when voice features are implemented.
+          const ListTile(
+            leading: Icon(Icons.mic_none_rounded),
+            title: Text('Voice settings'),
+            subtitle: Text('Not available yet'),
+          ),
+          // TODO: Connect notification preferences to notification support.
+          const ListTile(
+            leading: Icon(Icons.notifications_none_rounded),
+            title: Text('Notifications'),
+            subtitle: Text('Not available yet'),
+          ),
+        ],
+      ),
+    );
+  }
+}
