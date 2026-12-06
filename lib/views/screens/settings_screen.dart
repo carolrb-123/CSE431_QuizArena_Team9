@@ -9,7 +9,8 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AuthViewModel>().user;
+    final auth = context.watch<AuthViewModel>();
+    final user = auth.user;
     final settings = context.watch<SettingsViewModel>();
     final colors = Theme.of(context).colorScheme;
 
@@ -63,6 +64,16 @@ class SettingsScreen extends StatelessWidget {
             leading: Icon(Icons.notifications_none_rounded),
             title: Text('Notifications'),
             subtitle: Text('Not available yet'),
+          ),
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: auth.isBusy
+                ? null
+                : () async {
+                    await auth.signOut();
+                  },
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Sign out'),
           ),
         ],
       ),

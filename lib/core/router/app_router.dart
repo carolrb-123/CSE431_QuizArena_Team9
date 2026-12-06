@@ -1,0 +1,42 @@
+import 'package:go_router/go_router.dart';
+
+import '../../view_models/auth_view_model.dart';
+import '../../views/screens/forgot_password_screen.dart';
+import '../../views/screens/home_screen.dart';
+import '../../views/screens/login_screen.dart';
+import '../../views/screens/register_screen.dart';
+import '../../views/screens/settings_screen.dart';
+
+class AppRouter {
+  static GoRouter create(AuthViewModel auth) => GoRouter(
+    initialLocation: '/home',
+    refreshListenable: auth,
+    redirect: (context, state) {
+      final isAuthPage = {
+        '/login',
+        '/register',
+        '/forgot-password',
+      }.contains(state.matchedLocation);
+
+      if (auth.user == null) return isAuthPage ? null : '/login';
+      if (isAuthPage) return '/home';
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
+      ),
+    ],
+  );
+}

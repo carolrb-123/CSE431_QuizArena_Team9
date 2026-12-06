@@ -25,4 +25,6 @@ class AuthRepository {
   Future<void> sendPasswordReset(String email) {
     return _firebaseAuth.sendPasswordResetEmail(email: email);
   }
+
+  Future<void> signOut() => _firebaseAuth.signOut();
 }

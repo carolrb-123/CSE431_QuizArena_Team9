@@ -24,6 +24,8 @@ class AuthViewModel extends ChangeNotifier {
     return _run(() => _repository.sendPasswordReset(email));
   }
 
+  Future<bool> signOut() => _run(_repository.signOut);
+
   Future<bool> _run(Future<void> Function() action) async {
     isBusy = true;
     error = null;

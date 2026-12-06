@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppTheme {
-  static const _seed = Color(0xFF75658F);
+  static const _purple = Color(0xFF716096);
 
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
 
   static ThemeData _build(Brightness brightness) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: _seed,
+      seedColor: _purple,
       brightness: brightness,
+      secondary: const Color(0xFF668F80),
+      tertiary: const Color(0xFFD18A70),
       surface: brightness == Brightness.light
-          ? const Color(0xFFFDFCFF)
-          : const Color(0xFF24212B),
+          ? const Color(0xFFFCFAFF)
+          : const Color(0xFF24212C),
     );
 
     return ThemeData(
@@ -28,6 +30,14 @@ abstract final class AppTheme {
         color: scheme.surfaceContainerLow,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
