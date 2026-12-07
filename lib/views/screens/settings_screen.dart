@@ -31,8 +31,10 @@ class SettingsScreen extends StatelessWidget {
                       : '?',
                 ),
               ),
-              title: Text(user?.displayName ?? 'Player'),
-              subtitle: Text(user?.email ?? ''),
+              title: Text(
+                user?.displayName ?? (auth.isGuest ? 'Guest' : 'Player'),
+              ),
+              subtitle: Text(user?.email ?? (auth.isGuest ? 'Guest mode' : '')),
             ),
           ),
           const SizedBox(height: 24),
@@ -66,6 +68,10 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text('Not available yet'),
           ),
           const SizedBox(height: 24),
+          if (auth.error != null) ...[
+            Text(auth.error!, style: TextStyle(color: colors.error)),
+            const SizedBox(height: 12),
+          ],
           OutlinedButton.icon(
             onPressed: auth.isBusy
                 ? null
