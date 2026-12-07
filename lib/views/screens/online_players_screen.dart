@@ -289,7 +289,7 @@ class OnlinePlayersScreen extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: colors.surface.withOpacity(0.55),
+                            color: colors.surface.withValues(alpha: 0.05),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Column(

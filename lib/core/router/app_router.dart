@@ -15,47 +15,63 @@ import '../../views/screens/game_results_screen.dart';
 import '../../views/screens/challenge_game_screen.dart';
 import '../../views/screens/challenge_results_screen.dart';
 
+import '../../views/screens/leaderboards_screen.dart';
+import '../../views/screens/profile_screen.dart';
+import '../../views/screens/question_packs_screen.dart';
+
+import '../../views/screens/splash_screen.dart';
+
+
 class AppRouter {
   static GoRouter create(AuthViewModel auth) => GoRouter(
-        initialLocation: '/home',
-        refreshListenable: auth,
-        redirect: (context, state) {
-          final isAuthPage = {
-            '/login',
-            '/register',
-            '/forgot-password',
-          }.contains(state.matchedLocation);
+    initialLocation: '/splash',
+    refreshListenable: auth,
+    redirect: (context, state) {
+      final location = state.matchedLocation;
+      final isAuthPage = {
+        '/login',
+        '/register',
+        '/forgot-password',
+      }.contains(location);
+      final isSignedIn = auth.user != null || auth.isGuest;
 
-          if (auth.user == null) {
-            return isAuthPage ? null : '/login';
-          }
-
-          if (isAuthPage) return '/home';
-
-          return null;
-        },
-        routes: [
-          GoRoute(
-            path: '/login',
-            builder: (context, state) => const LoginScreen(),
-          ),
-          GoRoute(
-            path: '/register',
-            builder: (context, state) => const RegisterScreen(),
-          ),
-          GoRoute(
-            path: '/forgot-password',
-            builder: (context, state) => const ForgotPasswordScreen(),
-          ),
-          GoRoute(
-            path: '/home',
-            builder: (context, state) => const HomeScreen(),
-          ),
-          GoRoute(
-            path: '/settings',
-            builder: (context, state) => const SettingsScreen(),
-          ),
-          GoRoute(
+      if (!auth.isReady) return location == '/splash' ? null : '/splash';
+      if (!isSignedIn) return isAuthPage ? null : '/login';
+      if (isAuthPage || location == '/splash') return '/home';
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/leaderboards',
+        builder: (context, state) => const LeaderboardsScreen(),
+      ),
+      GoRoute(
+        path: '/profile',
+        builder: (context, state) => const ProfileScreen(),
+      ),
+      GoRoute(
+        path: '/packs',
+        builder: (context, state) => const QuestionPacksScreen(),
+      ),
+       GoRoute(
             path: '/game-setup/:mode',
             builder: (context, state) => GameSetupScreen(
               mode: state.pathParameters['mode'] == 'pass-and-play'
@@ -87,6 +103,6 @@ class AppRouter {
             path: '/challenge/results',
             builder: (context, state) => const ChallengeResultsScreen(),
           ),
-        ],
-      );
+    ],
+  );
 }

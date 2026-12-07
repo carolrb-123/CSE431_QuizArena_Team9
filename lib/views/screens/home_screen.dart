@@ -11,7 +11,6 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // TODO: Replace this sample with challenge and streak data from the backend.
     const data = HomeData(
       category: 'Science & Nature',
       questionCount: 10,
@@ -22,8 +21,8 @@ class HomeScreen extends StatelessWidget {
     );
 
     const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
-    final user = context.watch<AuthViewModel>().user;
+    final auth = context.watch<AuthViewModel>();
+    final user = auth.user;
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
 
@@ -43,7 +42,8 @@ class HomeScreen extends StatelessWidget {
         color: background,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap ?? () {},
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Column(
@@ -98,6 +98,16 @@ class HomeScreen extends StatelessWidget {
         title: const Text('Quiz Arena'),
         actions: [
           IconButton(
+            tooltip: 'Leaderboards',
+            onPressed: () => context.push('/leaderboards'),
+            icon: const Icon(Icons.leaderboard_outlined),
+          ),
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: () => context.push('/profile'),
+            icon: const Icon(Icons.person_outline),
+          ),
+          IconButton(
             tooltip: 'Settings',
             onPressed: () => context.push('/settings'),
             icon: const Icon(Icons.settings_outlined),
@@ -109,7 +119,7 @@ class HomeScreen extends StatelessWidget {
         children: [
           // Welcome message
           Text(
-            'Welcome, ${user?.displayName ?? 'Player'}',
+            'Welcome, ${user?.displayName ?? (auth.isGuest ? 'Guest' : 'Player')}',
             style: text.headlineMedium,
           ),
 
@@ -233,10 +243,10 @@ class HomeScreen extends StatelessWidget {
                                   : colors.surface,
                               child: data.last7Days[i]
                                   ? Icon(
-                                      Icons.check_rounded,
-                                      size: 18,
-                                      color: colors.onTertiary,
-                                    )
+                                Icons.check_rounded,
+                                size: 18,
+                                color: colors.onTertiary,
+                              )
                                   : null,
                             ),
                           ],
@@ -299,7 +309,7 @@ class HomeScreen extends StatelessWidget {
                   );
 
                 case 2:
-                  // Challenge is handled by another team member.
+                  // Challenge mode
                   return modeCard(
                     'Challenge',
                     'Play with a friend',
@@ -312,13 +322,14 @@ class HomeScreen extends StatelessWidget {
                   );
 
                 default:
-                  // Question Packs are handled by another team member.
+                  // Question packs
                   return modeCard(
                     'Question packs',
                     'Pick a topic',
                     Icons.extension_rounded,
                     colors.surfaceContainerHigh,
                     colors.onSurface,
+                    onTap: () => context.push('/packs'),
                   );
               }
             },
