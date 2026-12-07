@@ -110,6 +110,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: () => context.push('/register'),
                       child: const Text('Create an account'),
                     ),
+                    TextButton.icon(
+                      onPressed: context.read<AuthViewModel>().continueAsGuest,
+                      icon: const Icon(Icons.person_outline_rounded),
+                      label: const Text('Continue as guest'),
+                    ),
                   ],
                 ),
               ),

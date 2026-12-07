@@ -32,6 +32,7 @@ Future<void> main() async {
   final preferences = await SharedPreferences.getInstance();
 
   final auth = AuthViewModel(AuthRepository(FirebaseAuth.instance));
+  auth.initialize();
 
 
   // Milestone 1 Fake Repositories
