@@ -6,6 +6,9 @@ import '../../views/screens/home_screen.dart';
 import '../../views/screens/login_screen.dart';
 import '../../views/screens/register_screen.dart';
 import '../../views/screens/settings_screen.dart';
+import '../../views/screens/leaderboards_screen.dart';
+import '../../views/screens/profile_screen.dart';
+import '../../views/screens/question_packs_screen.dart';
 
 class AppRouter {
   static GoRouter create(AuthViewModel auth) => GoRouter(
@@ -36,6 +39,18 @@ class AppRouter {
       GoRoute(
         path: '/settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/leaderboards',
+        builder: (context, state) => const LeaderboardsScreen(),
+      ),
+      GoRoute(
+        path: '/profile',
+        builder: (context, state) => const ProfileScreen(),
+      ),
+      GoRoute(
+        path: '/packs',
+        builder: (context, state) => const QuestionPacksScreen(),
       ),
     ],
   );

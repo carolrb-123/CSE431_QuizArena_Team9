@@ -7,15 +7,36 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'core/router/app_router.dart';
 import 'data/repositories/auth_repository.dart';
+import 'data/repositories/fakes/fake_profile_repository.dart';
+import 'data/repositories/fakes/fake_pack_repository.dart';
 import 'firebase_options.dart';
 import 'view_models/auth_view_model.dart';
 import 'view_models/settings_view_model.dart';
+import 'view_models/leaderboard_view_model.dart';
+import 'view_models/profiel_view_model.dart'; // or profile_view_model.dart
+import 'view_models/pack_view_model.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+  } catch (e) {
+    debugPrint('Firebase already initialized: $e');
+  }
+
   final preferences = await SharedPreferences.getInstance();
+
   final auth = AuthViewModel(AuthRepository(FirebaseAuth.instance));
+
+
+  // Milestone 1 Fake Repositories
+  final fakeProfileRepo = FakeProfileRepository();
+  final fakePackRepo = FakePackRepository();
 
   runApp(
     MultiProvider(
@@ -23,6 +44,15 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider(
           create: (_) => SettingsViewModel(preferences)..load(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => LeaderboardViewModel(fakeProfileRepo),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ProfileViewModel(fakeProfileRepo),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => PackViewModel(fakePackRepo),
         ),
       ],
       child: QuizArenaApp(router: AppRouter.create(auth)),

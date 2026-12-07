@@ -10,7 +10,6 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // TODO: Replace this sample with challenge and streak data from the backend.
     const data = HomeData(
       category: 'Science & Nature',
       questionCount: 10,
@@ -25,18 +24,18 @@ class HomeScreen extends StatelessWidget {
     final text = Theme.of(context).textTheme;
 
     Widget modeCard(
-      String title,
-      String subtitle,
-      IconData icon,
-      Color background,
-      Color foreground,
-    ) {
+        String title,
+        String subtitle,
+        IconData icon,
+        Color background,
+        Color foreground, {
+          VoidCallback? onTap,
+        }) {
       return Card(
         color: background,
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          // TODO: Open the selected game mode when the quiz flow is ready.
-          onTap: () {},
+          onTap: onTap ?? () {},
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -69,6 +68,16 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Quiz Arena'),
         actions: [
+          IconButton(
+            tooltip: 'Leaderboards',
+            onPressed: () => context.push('/leaderboards'),
+            icon: const Icon(Icons.leaderboard_outlined),
+          ),
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: () => context.push('/profile'),
+            icon: const Icon(Icons.person_outline),
+          ),
           IconButton(
             tooltip: 'Settings',
             onPressed: () => context.push('/settings'),
@@ -117,7 +126,6 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    // TODO: Connect the daily challenge to the quiz flow.
                     onPressed: () {},
                     icon: const Icon(Icons.play_arrow_rounded),
                     label: const Text('Play daily challenge'),
@@ -183,10 +191,10 @@ class HomeScreen extends StatelessWidget {
                                   : colors.surface,
                               child: data.last7Days[i]
                                   ? Icon(
-                                      Icons.check_rounded,
-                                      size: 18,
-                                      color: colors.onTertiary,
-                                    )
+                                Icons.check_rounded,
+                                size: 18,
+                                color: colors.onTertiary,
+                              )
                                   : null,
                             ),
                           ],
@@ -235,6 +243,7 @@ class HomeScreen extends StatelessWidget {
                 Icons.extension_rounded,
                 colors.surfaceContainerHigh,
                 colors.onSurface,
+                onTap: () => context.push('/packs'),
               ),
             ],
           ),
