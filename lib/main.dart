@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
-void main() {
+import 'data/local/database_helper.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final databaseHelper = DatabaseHelper();
+  await databaseHelper.initialize();
+
   runApp(const MyApp());
 }
 
