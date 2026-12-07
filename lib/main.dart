@@ -1,3 +1,4 @@
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -12,9 +13,13 @@ import 'data/repositories/fakes/fake_pack_repository.dart';
 import 'firebase_options.dart';
 import 'view_models/auth_view_model.dart';
 import 'view_models/settings_view_model.dart';
+import 'view_models/game_view_model.dart';
+import 'view_models/challenge_view_model.dart';
 import 'view_models/leaderboard_view_model.dart';
-import 'view_models/profiel_view_model.dart'; // or profile_view_model.dart
+import 'view_models/profiel_view_model.dart'; 
 import 'view_models/pack_view_model.dart';
+import 'data/repositories/fakes/fake_game_repository.dart';
+import 'data/repositories/fakes/fake_challenge_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,17 +43,27 @@ Future<void> main() async {
   // Milestone 1 Fake Repositories
   final fakeProfileRepo = FakeProfileRepository();
   final fakePackRepo = FakePackRepository();
+  final fakeGameRepo = FakeGameRepository(fakePackRepo);
+  final fakeChallengeRepo = FakeChallengeRepository();
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider.value(value: auth),
+        ChangeNotifierProvider.value(
+          value: auth,
+        ),
         ChangeNotifierProvider(
           create: (_) => SettingsViewModel(preferences)..load(),
         ),
         ChangeNotifierProvider(
-          create: (_) => LeaderboardViewModel(fakeProfileRepo),
+          create: (_) => GameViewModel(fakeGameRepo),
         ),
+        ChangeNotifierProvider(
+          create: (_) => ChallengeViewModel(fakeChallengeRepo),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => LeaderboardViewModel(fakeProfileRepo),
+      ),
         ChangeNotifierProvider(
           create: (_) => ProfileViewModel(fakeProfileRepo),
         ),
@@ -56,7 +71,9 @@ Future<void> main() async {
           create: (_) => PackViewModel(fakePackRepo),
         ),
       ],
-      child: QuizArenaApp(router: AppRouter.create(auth)),
+      child: QuizArenaApp(
+        router: AppRouter.create(auth),
+      ),
     ),
   );
 }

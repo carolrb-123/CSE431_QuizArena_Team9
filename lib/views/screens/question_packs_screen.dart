@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../view_models/pack_view_model.dart';
@@ -34,34 +35,49 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       body: vm.isLoading
           ? const Center(child: CircularProgressIndicator())
           : vm.sharedPacks.isEmpty
-          ? const Center(child: Text('No shared packs available yet.'))
-          : ListView.builder(
-        padding: const EdgeInsets.all(16.0),
-        itemCount: vm.sharedPacks.length,
-        itemBuilder: (context, index) {
-          final pack = vm.sharedPacks[index];
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12.0),
-            child: ListTile(
-              onTap: () => _showPackDetails(context, pack, currentUserId),
-              leading: const CircleAvatar(
-                child: Icon(Icons.style),
-              ),
-              title: Text(pack.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('${pack.description}\n${pack.questions.length} Questions'),
-              isThreeLine: true,
-              trailing: IconButton(
-                icon: const Icon(Icons.share),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Shared link for "${pack.title}" copied!')),
-                  );
-                },
-              ),
-            ),
-          );
-        },
-      ),
+              ? const Center(child: Text('No shared packs available yet.'))
+              : ListView.builder(
+                  padding: const EdgeInsets.all(16.0),
+                  itemCount: vm.sharedPacks.length,
+                  itemBuilder: (context, index) {
+                    final pack = vm.sharedPacks[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 12.0),
+                      child: ListTile(
+                        onTap: () => _showPackDetails(
+                          context,
+                          pack,
+                          currentUserId,
+                        ),
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.style),
+                        ),
+                        title: Text(
+                          pack.title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${pack.description}\n${pack.questions.length} Questions',
+                        ),
+                        isThreeLine: true,
+                        trailing: IconButton(
+                          icon: const Icon(Icons.share),
+                          onPressed: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Shared link for "${pack.title}" copied!',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showDialog(
           context: context,
@@ -73,7 +89,11 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
     );
   }
 
-  void _showPackDetails(BuildContext context, Pack pack, String currentUserId) {
+  void _showPackDetails(
+    BuildContext context,
+    Pack pack,
+    String currentUserId,
+  ) {
     final isOwner = pack.creatorId == currentUserId;
 
     showModalBottomSheet(
@@ -98,7 +118,10 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
                     Expanded(
                       child: Text(
                         pack.title,
-                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                     ),
                     if (isOwner)
@@ -108,36 +131,59 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
                           Navigator.pop(ctx);
                           showDialog(
                             context: context,
-                            builder: (dialogCtx) => _PackEditorDialog(packToEdit: pack), // Edit Mode!
+                            builder: (dialogCtx) =>
+                                _PackEditorDialog(packToEdit: pack), // Edit Mode!
                           );
                         },
-                      )
+                      ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text(pack.description, style: const TextStyle(color: Colors.grey, fontSize: 16)),
-                const Divider(height: 30),
-                const Text('Questions in this pack:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                const SizedBox(height: 10),
-                ...pack.questions.map((q) => Card(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: ListTile(
-                    title: Text(q.text),
-                    subtitle: Text('Answer: ${q.correctAnswer}'),
-                    leading: const Icon(Icons.help_outline),
+                Text(
+                  pack.description,
+                  style: const TextStyle(
+                    color: Colors.grey,
+                    fontSize: 16,
                   ),
-                )),
+                ),
+                const Divider(height: 30),
+                const Text(
+                  'Questions in this pack:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ...pack.questions.map(
+                  (q) => Card(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    child: ListTile(
+                      title: Text(q.text),
+                      subtitle: Text('Answer: ${q.correctAnswer}'),
+                      leading: const Icon(Icons.help_outline),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 20),
                 FilledButton.icon(
                   onPressed: () {
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Challenge mode using this pack coming soon!')),
+                      const SnackBar(
+                        content: Text(
+                          'Challenge mode using this pack coming soon!',
+                        ),
+                      ),
                     );
                   },
                   icon: const Icon(Icons.bolt),
-                  label: const Text('Challenge a Friend with this Pack'),
-                )
+                  label: const Text(
+                    'Challenge a Friend with this Pack',
+                  ),
+                ),
               ],
             );
           },
@@ -167,8 +213,13 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
   @override
   void initState() {
     super.initState();
-    _titleController = TextEditingController(text: widget.packToEdit?.title ?? '');
-    _descController = TextEditingController(text: widget.packToEdit?.description ?? '');
+    _titleController = TextEditingController(
+      text: widget.packToEdit?.title ?? '',
+    );
+    _descController = TextEditingController(
+      text: widget.packToEdit?.description ?? '',
+    );
+
     // Copy questions to local list for editing, or start empty
     _questions = widget.packToEdit?.questions.toList() ?? [];
   }
@@ -203,7 +254,9 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(isEditing ? 'Edit Question Pack' : 'Create Question Pack'),
+      title: Text(
+        isEditing ? 'Edit Question Pack' : 'Create Question Pack',
+      ),
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
@@ -213,12 +266,16 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
             children: [
               TextField(
                 controller: _titleController,
-                decoration: const InputDecoration(labelText: 'Pack Title'),
+                decoration: const InputDecoration(
+                  labelText: 'Pack Title',
+                ),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _descController,
-                decoration: const InputDecoration(labelText: 'Description'),
+                decoration: const InputDecoration(
+                  labelText: 'Description',
+                ),
               ),
               const SizedBox(height: 24),
               Row(
@@ -226,27 +283,36 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
                 children: [
                   Text(
                     'Questions (${_questions.length})',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: _addNewQuestion,
                     icon: const Icon(Icons.add),
                     label: const Text('Add'),
-                  )
+                  ),
                 ],
               ),
               const Divider(),
               if (_questions.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 16.0),
-                  child: Text('No questions added yet. Tap "Add" to start.', style: TextStyle(color: Colors.grey)),
+                  child: Text(
+                    'No questions added yet. Tap "Add" to start.',
+                    style: TextStyle(color: Colors.grey),
+                  ),
                 ),
               ..._questions.asMap().entries.map((entry) {
                 int index = entry.key;
                 Question q = entry.value;
+
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8.0),
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest,
                   child: ListTile(
                     title: Text(q.text),
                     subtitle: Text('Answer: ${q.correctAnswer}'),
@@ -271,12 +337,19 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
             if (isEditing) {
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Saving edits will be supported in Milestone 2!')),
+                const SnackBar(
+                  content: Text(
+                    'Saving edits will be supported in Milestone 2!',
+                  ),
+                ),
               );
               return;
             }
 
-            // Create Mode Logic
+            // Capture these before the asynchronous operation.
+            final navigator = Navigator.of(context);
+            final messenger = ScaffoldMessenger.of(context);
+
             final auth = context.read<AuthViewModel>();
             final creatorId = auth.user?.uid ?? 'user1';
             final vm = context.read<PackViewModel>();
@@ -291,14 +364,20 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
             if (!mounted) return;
 
             if (success) {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Question Pack created successfully!')),
+              navigator.pop();
+
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Question Pack created successfully!'),
+                ),
               );
             } else {
               if (vm.errorMessage != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(vm.errorMessage!), backgroundColor: Colors.red),
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(vm.errorMessage!),
+                    backgroundColor: Colors.red,
+                  ),
                 );
               }
             }

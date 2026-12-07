@@ -1,7 +1,19 @@
-import '../../models/challenge.dart';
+
+import '../../models/challenge_models.dart';
 
 abstract class ChallengeRepository {
-  Future<String> createChallenge(Challenge challenge);
-  Future<Challenge?> getChallenge(String challengeId);
-  Future<void> completeChallenge(String challengeId, String challengedId, int score, int timeMs);
+  Future<List<OnlinePlayer>> getOnlinePlayers();
+
+  Future<List<ChallengeQuestion>> getQuestions({
+    required int count,
+  });
+
+  Future<void> createChallenge(ChallengeSession session);
+
+  Future<ChallengeSession?> getChallenge(String sessionId);
+
+  Future<void> completeChallenge(
+    String sessionId,
+    List<ChallengeParticipantState> participants,
+  );
 }

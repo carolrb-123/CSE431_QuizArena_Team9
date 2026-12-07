@@ -1,3 +1,4 @@
+
 import 'package:go_router/go_router.dart';
 
 import '../../view_models/auth_view_model.dart';
@@ -6,24 +7,20 @@ import '../../views/screens/home_screen.dart';
 import '../../views/screens/login_screen.dart';
 import '../../views/screens/register_screen.dart';
 import '../../views/screens/settings_screen.dart';
+import '../../views/screens/online_players_screen.dart';
+import '../../models/game_models.dart';
+import '../../views/screens/game_setup_screen.dart';
+import '../../views/screens/game_question_screen.dart';
+import '../../views/screens/game_results_screen.dart';
+import '../../views/screens/challenge_game_screen.dart';
+import '../../views/screens/challenge_results_screen.dart';
 
 import '../../views/screens/leaderboards_screen.dart';
 import '../../views/screens/profile_screen.dart';
 import '../../views/screens/question_packs_screen.dart';
 
 import '../../views/screens/splash_screen.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../view_models/auth_view_model.dart';
-import '../../views/screens/forgot_password_screen.dart';
-import '../../views/screens/home_screen.dart';
-import '../../views/screens/login_screen.dart';
-import '../../views/screens/register_screen.dart';
-import '../../views/screens/settings_screen.dart';
-import '../../views/screens/splash_screen.dart';
-import '../../views/screens/leaderboards_screen.dart';
-import '../../views/screens/profile_screen.dart';
-import '../../views/screens/question_packs_screen.dart';
 
 class AppRouter {
   static GoRouter create(AuthViewModel auth) => GoRouter(
@@ -74,6 +71,38 @@ class AppRouter {
         path: '/packs',
         builder: (context, state) => const QuestionPacksScreen(),
       ),
+       GoRoute(
+            path: '/game-setup/:mode',
+            builder: (context, state) => GameSetupScreen(
+              mode: state.pathParameters['mode'] == 'pass-and-play'
+                  ? GameMode.passAndPlay
+                  : GameMode.solo,
+            ),
+          ),
+          GoRoute(
+            path: '/challenge',
+            builder: (context, state) => const OnlinePlayersScreen(),
+          ),
+          GoRoute(
+            path: '/game',
+            builder: (context, state) => const GameQuestionScreen(),
+          ),
+          GoRoute(
+            path: '/game-results',
+            builder: (context, state) => const GameResultsScreen(),
+          ),
+          GoRoute(
+            path: '/challenge',
+            builder: (context, state) => const OnlinePlayersScreen(),
+          ),
+          GoRoute(
+            path: '/challenge/game',
+            builder: (context, state) => const ChallengeGameScreen(),
+          ),
+          GoRoute(
+            path: '/challenge/results',
+            builder: (context, state) => const ChallengeResultsScreen(),
+          ),
     ],
   );
 }
