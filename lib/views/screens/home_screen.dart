@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -19,44 +20,71 @@ class HomeScreen extends StatelessWidget {
       bestStreak: 9,
       last7Days: [true, true, false, true, false, true, true],
     );
+
     const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
     final user = context.watch<AuthViewModel>().user;
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
 
+    // Game mode card with improved spacing and title wrapping.
     Widget modeCard(
       String title,
       String subtitle,
       IconData icon,
       Color background,
-      Color foreground,
-    ) {
+      Color foreground, {
+      VoidCallback? onTap,
+    }) {
+      final isQuestionPacks = title == 'Question packs';
+
       return Card(
+        margin: EdgeInsets.zero,
         color: background,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          // TODO: Open the selected game mode when the quiz flow is ready.
-          onTap: () {},
+          onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(8),
             child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(icon, size: 30, color: foreground),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: text.titleMedium?.copyWith(color: foreground),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: text.bodySmall?.copyWith(color: foreground),
-                    ),
-                  ],
+                // Keep the original icon size, but move it slightly upward.
+                Transform.translate(
+                  offset: const Offset(0, -4),
+                  child: Icon(
+                    icon,
+                    size: 23,
+                    color: foreground,
+                  ),
+                ),
+
+                // Reduced spacing between the icon and title.
+                const SizedBox(height: 3),
+
+                Text(
+                  title,
+                  style: text.titleMedium?.copyWith(
+                    color: foreground,
+                    fontSize: 14,
+                    height: 1.1,
+                  ),
+                  maxLines: isQuestionPacks ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+
+                const SizedBox(height: 2),
+
+                Text(
+                  subtitle,
+                  style: text.bodySmall?.copyWith(
+                    color: foreground,
+                    fontSize: 11,
+                    height: 1.1,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -79,11 +107,15 @@ class HomeScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          // Welcome message
           Text(
             'Welcome, ${user?.displayName ?? 'Player'}',
             style: text.headlineMedium,
           ),
+
           const SizedBox(height: 20),
+
+          // Daily challenge card
           Card(
             color: colors.primaryContainer,
             child: Padding(
@@ -93,7 +125,10 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.today_rounded, color: colors.primary),
+                      Icon(
+                        Icons.today_rounded,
+                        color: colors.primary,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'DAILY CHALLENGE',
@@ -103,21 +138,30 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+
                   const SizedBox(height: 12),
+
                   Text(
                     data.category,
                     style: text.headlineSmall?.copyWith(
                       color: colors.onPrimaryContainer,
                     ),
                   ),
+
                   const SizedBox(height: 6),
+
                   Text(
-                    '${data.questionCount} questions · ${data.bonusPoints} bonus points',
-                    style: TextStyle(color: colors.onPrimaryContainer),
+                    '${data.questionCount} questions · '
+                    '${data.bonusPoints} bonus points',
+                    style: TextStyle(
+                      color: colors.onPrimaryContainer,
+                    ),
                   ),
+
                   const SizedBox(height: 16),
+
                   FilledButton.icon(
-                    // TODO: Connect the daily challenge to the quiz flow.
+                    // Daily challenge is outside the current gameplay scope.
                     onPressed: () {},
                     icon: const Icon(Icons.play_arrow_rounded),
                     label: const Text('Play daily challenge'),
@@ -126,7 +170,10 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           ),
+
           const SizedBox(height: 16),
+
+          // Streak card
           Card(
             color: colors.tertiaryContainer,
             child: Padding(
@@ -141,6 +188,7 @@ class HomeScreen extends StatelessWidget {
                         color: colors.onTertiaryContainer,
                       ),
                       const SizedBox(width: 12),
+
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -162,7 +210,9 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+
                   const SizedBox(height: 20),
+
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -197,46 +247,81 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           ),
+
           const SizedBox(height: 24),
-          Text('Choose a game mode', style: text.titleLarge),
+
+          // Game mode heading
+          Text(
+            'Choose a game mode',
+            style: text.titleLarge,
+          ),
+
           const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            childAspectRatio: 1.15,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
+
+          // Game mode cards
+          GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            children: [
-              modeCard(
-                'Solo',
-                'Beat the clock',
-                Icons.person_rounded,
-                colors.primaryContainer,
-                colors.onPrimaryContainer,
-              ),
-              modeCard(
-                'Pass & play',
-                'Share one device',
-                Icons.groups_rounded,
-                colors.secondaryContainer,
-                colors.onSecondaryContainer,
-              ),
-              modeCard(
-                'Challenge',
-                'Play with a friend',
-                Icons.bolt_rounded,
-                colors.tertiaryContainer,
-                colors.onTertiaryContainer,
-              ),
-              modeCard(
-                'Question packs',
-                'Pick a topic',
-                Icons.extension_rounded,
-                colors.surfaceContainerHigh,
-                colors.onSurface,
-              ),
-            ],
+            itemCount: 4,
+            gridDelegate:
+                const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisExtent: 125,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+            ),
+            itemBuilder: (context, index) {
+              switch (index) {
+                case 0:
+                  // Solo mode
+                  return modeCard(
+                    'Solo',
+                    'Beat the clock',
+                    Icons.person_rounded,
+                    colors.primaryContainer,
+                    colors.onPrimaryContainer,
+                    onTap: () {
+                      context.push('/game-setup/solo');
+                    },
+                  );
+
+                case 1:
+                  // Pass and Play mode
+                  return modeCard(
+                    'Pass & play',
+                    'Share one device',
+                    Icons.groups_rounded,
+                    colors.secondaryContainer,
+                    colors.onSecondaryContainer,
+                    onTap: () {
+                      context.push('/game-setup/pass-and-play');
+                    },
+                  );
+
+                case 2:
+                  // Challenge is handled by another team member.
+                  return modeCard(
+                    'Challenge',
+                    'Play with a friend',
+                    Icons.bolt_rounded,
+                    colors.tertiaryContainer,
+                    colors.onTertiaryContainer,
+                    onTap: () {
+                      context.push('/challenge');
+                    },
+                  );
+
+                default:
+                  // Question Packs are handled by another team member.
+                  return modeCard(
+                    'Question packs',
+                    'Pick a topic',
+                    Icons.extension_rounded,
+                    colors.surfaceContainerHigh,
+                    colors.onSurface,
+                  );
+              }
+            },
           ),
         ],
       ),
