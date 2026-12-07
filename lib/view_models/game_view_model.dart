@@ -1,190 +1,137 @@
 
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../models/game_models.dart';
+import '../data/repositories/game_repository.dart';
 
 class GameViewModel extends ChangeNotifier {
+  final GameRepository _gameRepository;
+
+  GameViewModel(this._gameRepository);
+
   static const int secondsPerQuestion = 10;
   static const int pointsPerCorrectAnswer = 1;
   static const int maxQuestions = 10;
 
-  final List<GameCategory> categories = const [
-    GameCategory(categoryId: 1, name: 'Science & Nature'),
-    GameCategory(categoryId: 2, name: 'History'),
-    GameCategory(categoryId: 3, name: 'General Knowledge'),
-  ];
-
-  // Mock data only. Replace this list with the question repository later.
-  final List<GameQuestion> _mockQuestions = const [
-    GameQuestion(
-      sourceQuestionId: 'mock-001',
-      categoryId: 1,
-      questionText: 'Which planet is known as the Red Planet?',
-      options: ['Venus', 'Mars', 'Jupiter', 'Mercury'],
-      correctAnswer: 'Mars',
-      difficulty: GameDifficulty.easy,
-    ),
-    GameQuestion(
-      sourceQuestionId: 'mock-002',
-      categoryId: 1,
-      questionText: 'What gas do plants absorb from the atmosphere?',
-      options: ['Oxygen', 'Nitrogen', 'Carbon dioxide', 'Hydrogen'],
-      correctAnswer: 'Carbon dioxide',
-      difficulty: GameDifficulty.easy,
-    ),
-    GameQuestion(
-      sourceQuestionId: 'mock-003',
-      categoryId: 1,
-      questionText: 'What is the chemical symbol for gold?',
-      options: ['Ag', 'Au', 'Gd', 'Go'],
-      correctAnswer: 'Au',
-      difficulty: GameDifficulty.medium,
-    ),
-    GameQuestion(
-      sourceQuestionId: 'mock-004',
-      categoryId: 1,
-      questionText: 'Which part of a plant absorbs most water?',
-      options: ['Flower', 'Leaves', 'Roots', 'Stem'],
-      correctAnswer: 'Roots',
-      difficulty: GameDifficulty.easy,
-    ),
-    GameQuestion(
-      sourceQuestionId: 'mock-005',
-      categoryId: 2,
-      questionText: 'Which civilization built the pyramids at Giza?',
-      options: ['Romans', 'Greeks', 'Egyptians', 'Persians'],
-      correctAnswer: 'Egyptians',
-      difficulty: GameDifficulty.easy,
-    ),
-    GameQuestion(
-      sourceQuestionId: 'mock-006',
-      categoryId: 2,
-      questionText: 'In which year did World War II end?',
-      options: ['1942', '1945', '1948', '1950'],
-      correctAnswer: '1945',
-      difficulty: GameDifficulty.medium,
-    ),
-    GameQuestion(
-      sourceQuestionId: 'mock-007',
-      categoryId: 2,
-      questionText: 'The Renaissance began in which country?',
-      options: ['France', 'Italy', 'Spain', 'Germany'],
-      correctAnswer: 'Italy',
-      difficulty: GameDifficulty.medium,
-    ),
-    GameQuestion(
-      sourceQuestionId: 'mock-008',
-      categoryId: 3,
-      questionText: 'How many sides does a hexagon have?',
-      options: ['Five', 'Six', 'Seven', 'Eight'],
-      correctAnswer: 'Six',
-      difficulty: GameDifficulty.easy,
-    ),
-    GameQuestion(
-      sourceQuestionId: 'mock-009',
-      categoryId: 3,
-      questionText: 'What is the largest ocean on Earth?',
-      options: ['Atlantic', 'Indian', 'Arctic', 'Pacific'],
-      correctAnswer: 'Pacific',
-      difficulty: GameDifficulty.easy,
-    ),
-    GameQuestion(
-      sourceQuestionId: 'mock-010',
-      categoryId: 3,
-      questionText: 'Which language is primarily used to style web pages?',
-      options: ['HTML', 'CSS', 'SQL', 'Python'],
-      correctAnswer: 'CSS',
-      difficulty: GameDifficulty.easy,
-    ),
-  ];
+  List<GameCategory> get categories => _gameRepository.getCategories();
 
   GameStatus status = GameStatus.setup;
   GameMode mode = GameMode.solo;
   GameDifficulty difficulty = GameDifficulty.easy;
+
   int categoryId = 1;
   int questionCount = 10;
+  String? selectedPackId;
 
   List<GameQuestion> questions = [];
   List<GamePlayer> players = [];
+
   final List<MatchAnswer> answers = [];
 
   GameMatch? match;
+
   int currentQuestionIndex = 0;
   int currentPlayerIndex = 0;
   int secondsRemaining = secondsPerQuestion;
 
   Set<int> hiddenOptionIndexes = {};
 
-  // Each player can use 50/50 once during the game.
-  // Player turnOrder uniquely identifies each player in this game.
   final Set<int> _playersWhoUsedFiftyFifty = {};
-
-  // Returns whether the current player has already used 50/50.
-  bool get fiftyFiftyUsed {
-    final player = currentPlayer;
-
-    return player != null &&
-        _playersWhoUsedFiftyFifty.contains(player.turnOrder);
-  }
-
-  // Skip is unlimited, so it is never considered used.
-  bool get skipUsed => false;
 
   Timer? _timer;
   DateTime? _questionStartedAt;
 
-  GameQuestion? get currentQuestion =>
-      currentQuestionIndex < questions.length
-          ? questions[currentQuestionIndex]
-          : null;
+  bool _isSavingResult = false;
 
-  GamePlayer? get currentPlayer =>
-      players.isEmpty ? null : players[currentPlayerIndex];
+  bool get isSavingResult => _isSavingResult;
+
+  bool get fiftyFiftyUsed {
+    final player = currentPlayer;
+    return player != null &&
+        _playersWhoUsedFiftyFifty.contains(player.turnOrder);
+  }
+
+  bool get skipUsed => false;
+
+  GameQuestion? get currentQuestion {
+    if (currentQuestionIndex < 0 ||
+        currentQuestionIndex >= questions.length) {
+      return null;
+    }
+    return questions[currentQuestionIndex];
+  }
+
+  GamePlayer? get currentPlayer {
+    if (players.isEmpty ||
+        currentPlayerIndex < 0 ||
+        currentPlayerIndex >= players.length) {
+      return null;
+    }
+    return players[currentPlayerIndex];
+  }
 
   int get totalScore =>
       players.fold(0, (sum, player) => sum + player.score);
 
-  void startGame({
+  // --------------------------------------------------
+  // START GAME
+  // --------------------------------------------------
+
+  Future<void> startGame({
     required GameMode selectedMode,
     required int selectedCategoryId,
     required GameDifficulty selectedDifficulty,
     required int selectedQuestionCount,
     required List<String> playerNames,
+    String? selectedPackId,
     String? createdByPlayerId,
-  }) {
+  }) async {
     _timer?.cancel();
+
+    status = GameStatus.setup;
+    notifyListeners();
 
     mode = selectedMode;
     categoryId = selectedCategoryId;
     difficulty = selectedDifficulty;
     questionCount = selectedQuestionCount.clamp(3, maxQuestions);
+    this.selectedPackId = selectedPackId;
 
-    final categoryQuestions = _mockQuestions
-        .where(
-          (q) =>
-              q.categoryId == categoryId &&
-              q.difficulty == difficulty,
-        )
-        .toList();
+    final List<GameQuestion> loadedQuestions;
 
-    // Use questions from the selected category first.
-    // If there are not enough, use all mock questions.
-    final categoryPool = _mockQuestions
-        .where((q) => q.categoryId == categoryId)
-        .toList();
+    if (selectedPackId != null) {
+      final packQuestions =
+          await _gameRepository.getPackQuestions(selectedPackId);
 
-    final pool = categoryQuestions.length >= questionCount
-        ? categoryQuestions
-        : (categoryPool.length >= questionCount
-            ? categoryPool
-            : _mockQuestions);
+      if (packQuestions.length < questionCount) {
+        throw StateError(
+          'This pack only contains ${packQuestions.length} questions. '
+          'Choose a shorter game or another pack.',
+        );
+      }
 
-    questions = List<GameQuestion>.from(pool)..shuffle();
-    questions = questions.take(questionCount).toList();
+      loadedQuestions = packQuestions.take(questionCount).toList();
+    } else {
+      loadedQuestions = await _gameRepository.getQuestions(
+        categoryId: categoryId,
+        difficulty: difficulty,
+        count: questionCount,
+      );
+    }
+
+    if (loadedQuestions.length < questionCount) {
+      throw StateError(
+        'Not enough questions are available for this game.',
+      );
+    }
+
+    questions = loadedQuestions;
 
     final cleanedNames = playerNames
-        .map((n) => n.trim())
-        .where((n) => n.isNotEmpty)
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
         .toList();
 
     if (mode == GameMode.solo) {
@@ -195,16 +142,23 @@ class GameViewModel extends ChangeNotifier {
         ),
       ];
     } else {
+      if (cleanedNames.length < 2 || cleanedNames.length > 4) {
+        throw StateError(
+          'Pass & Play requires between two and four players.',
+        );
+      }
+
       players = List.generate(
         cleanedNames.length,
-        (i) => GamePlayer(
-          displayName: cleanedNames[i],
-          turnOrder: i + 1,
+        (index) => GamePlayer(
+          displayName: cleanedNames[index],
+          turnOrder: index + 1,
         ),
       );
     }
 
     answers.clear();
+
     currentQuestionIndex = 0;
     currentPlayerIndex = 0;
 
@@ -212,20 +166,26 @@ class GameViewModel extends ChangeNotifier {
     _playersWhoUsedFiftyFifty.clear();
 
     secondsRemaining = secondsPerQuestion;
-    status = GameStatus.playing;
 
     match = GameMatch(
       createdByPlayerId: createdByPlayerId,
       categoryId: categoryId,
+      packId: selectedPackId,
       mode: mode,
       difficulty: difficulty,
       status: GameStatus.playing,
       startedAt: DateTime.now(),
     );
 
+    status = GameStatus.playing;
+
     _startQuestionTimer();
     notifyListeners();
   }
+
+  // --------------------------------------------------
+  // TIMER
+  // --------------------------------------------------
 
   void _startQuestionTimer() {
     _timer?.cancel();
@@ -254,6 +214,10 @@ class GameViewModel extends ChangeNotifier {
     );
   }
 
+  // --------------------------------------------------
+  // ANSWERING
+  // --------------------------------------------------
+
   void answerQuestion(String answer) {
     if (status != GameStatus.playing || currentQuestion == null) {
       return;
@@ -262,8 +226,6 @@ class GameViewModel extends ChangeNotifier {
     _recordAnswer(answer, 'answered');
   }
 
-  // Skip can be used an unlimited number of times.
-  // In Pass & Play, skipping also moves to the next player's turn.
   void skipQuestion() {
     if (status != GameStatus.playing) {
       return;
@@ -272,7 +234,10 @@ class GameViewModel extends ChangeNotifier {
     _recordAnswer(null, 'skipped');
   }
 
-  // Each player can use 50/50 once per game.
+  // --------------------------------------------------
+  // 50/50
+  // --------------------------------------------------
+
   void useFiftyFifty() {
     final question = currentQuestion;
     final player = currentPlayer;
@@ -284,7 +249,6 @@ class GameViewModel extends ChangeNotifier {
       return;
     }
 
-    // Mark only the current player as having used 50/50.
     _playersWhoUsedFiftyFifty.add(player.turnOrder);
 
     final wrongIndexes = <int>[];
@@ -296,12 +260,14 @@ class GameViewModel extends ChangeNotifier {
     }
 
     wrongIndexes.shuffle();
-
-    // Hide exactly two incorrect options.
     hiddenOptionIndexes = wrongIndexes.take(2).toSet();
 
     notifyListeners();
   }
+
+  // --------------------------------------------------
+  // RECORD ANSWER
+  // --------------------------------------------------
 
   void _recordAnswer(String? chosenAnswer, String outcome) {
     final question = currentQuestion;
@@ -321,10 +287,9 @@ class GameViewModel extends ChangeNotifier {
             .difference(_questionStartedAt!)
             .inMilliseconds;
 
-    final timeTakenMs = elapsed.clamp(
-      0,
-      secondsPerQuestion * 1000,
-    );
+    final timeTakenMs = elapsed
+        .clamp(0, secondsPerQuestion * 1000)
+        .toInt();
 
     final isCorrect = chosenAnswer == question.correctAnswer;
     final points = isCorrect ? pointsPerCorrectAnswer : 0;
@@ -357,19 +322,20 @@ class GameViewModel extends ChangeNotifier {
 
     currentQuestionIndex++;
 
-    // Rotate players in Pass & Play.
     if (mode == GameMode.passAndPlay && players.isNotEmpty) {
       currentPlayerIndex =
           (currentPlayerIndex + 1) % players.length;
     }
 
-    // Reset the hidden options for the next question.
-    // 50/50 usage remains tracked separately for each player.
     hiddenOptionIndexes = {};
 
     _startQuestionTimer();
     notifyListeners();
   }
+
+  // --------------------------------------------------
+  // FINISH AND SAVE GAME
+  // --------------------------------------------------
 
   void _finishGame() {
     _timer?.cancel();
@@ -382,7 +348,42 @@ class GameViewModel extends ChangeNotifier {
     );
 
     notifyListeners();
+
+    _saveGameResult();
   }
+
+  Future<void> _saveGameResult() async {
+    final completedMatch = match;
+
+    if (completedMatch == null || _isSavingResult) {
+      return;
+    }
+
+    final completedAnswers =
+        List<MatchAnswer>.unmodifiable(answers);
+
+    _isSavingResult = true;
+    notifyListeners();
+
+    try {
+      final matchId = await _gameRepository.saveMatch(completedMatch);
+
+      await _gameRepository.saveAnswers(
+        matchId,
+        completedAnswers,
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Failed to save game result: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      _isSavingResult = false;
+      notifyListeners();
+    }
+  }
+
+  // --------------------------------------------------
+  // RESET
+  // --------------------------------------------------
 
   void resetGame() {
     _timer?.cancel();
@@ -400,7 +401,10 @@ class GameViewModel extends ChangeNotifier {
     secondsRemaining = secondsPerQuestion;
     hiddenOptionIndexes = {};
 
+    selectedPackId = null;
     _playersWhoUsedFiftyFifty.clear();
+
+    _questionStartedAt = null;
 
     notifyListeners();
   }

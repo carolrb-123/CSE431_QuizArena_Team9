@@ -16,8 +16,10 @@ import 'view_models/settings_view_model.dart';
 import 'view_models/game_view_model.dart';
 import 'view_models/challenge_view_model.dart';
 import 'view_models/leaderboard_view_model.dart';
-import 'view_models/profiel_view_model.dart'; // or profile_view_model.dart
+import 'view_models/profiel_view_model.dart'; 
 import 'view_models/pack_view_model.dart';
+import 'data/repositories/fakes/fake_game_repository.dart';
+import 'data/repositories/fakes/fake_challenge_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +43,8 @@ Future<void> main() async {
   // Milestone 1 Fake Repositories
   final fakeProfileRepo = FakeProfileRepository();
   final fakePackRepo = FakePackRepository();
+  final fakeGameRepo = FakeGameRepository(fakePackRepo);
+  final fakeChallengeRepo = FakeChallengeRepository();
 
   runApp(
     MultiProvider(
@@ -52,10 +56,10 @@ Future<void> main() async {
           create: (_) => SettingsViewModel(preferences)..load(),
         ),
         ChangeNotifierProvider(
-          create: (_) => GameViewModel(),
+          create: (_) => GameViewModel(fakeGameRepo),
         ),
         ChangeNotifierProvider(
-          create: (_) => ChallengeViewModel(),
+          create: (_) => ChallengeViewModel(fakeChallengeRepo),
         ),
         ChangeNotifierProvider(
           create: (_) => LeaderboardViewModel(fakeProfileRepo),

@@ -1,11 +1,22 @@
+
 import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
 import '../models/challenge_models.dart';
+import '../data/repositories/challenge_repository.dart';
+import 'helpers/challenge_opponent_simulator.dart';
 
 class ChallengeViewModel extends ChangeNotifier {
+  ChallengeViewModel(this._challengeRepository) {
+    loadOnlinePlayers();
+  }
+
+  final ChallengeRepository _challengeRepository;
+  final ChallengeOpponentSimulator _opponentSimulator =
+      ChallengeOpponentSimulator();
+
   static const int secondsPerQuestion = 10;
   static const int pointsPerCorrectAnswer = 1;
   static const int totalQuestions = 10;
@@ -26,128 +37,15 @@ class ChallengeViewModel extends ChangeNotifier {
   bool _fiftyFiftyUsed = false;
   Set<int> _hiddenOptionIndexes = {};
 
-  final List<OnlinePlayer> _onlinePlayers = const [
-    OnlinePlayer(
-      id: 'player_1',
-      username: 'QuizMaster',
-      isOnline: true,
-      isAvailable: true,
-    ),
-    OnlinePlayer(
-      id: 'player_2',
-      username: 'BrainStorm',
-      isOnline: true,
-      isAvailable: true,
-    ),
-    OnlinePlayer(
-      id: 'player_3',
-      username: 'TriviaKing',
-      isOnline: true,
-      isAvailable: false,
-    ),
-    OnlinePlayer(
-      id: 'player_4',
-      username: 'SmartCookie',
-      isOnline: false,
-      isAvailable: false,
-    ),
-    OnlinePlayer(
-      id: 'player_5',
-      username: 'KnowledgeHunter',
-      isOnline: true,
-      isAvailable: true,
-    ),
-  ];
+  List<OnlinePlayer> _onlinePlayers = [];
 
-  final List<ChallengeQuestion> _questionBank = const [
-    ChallengeQuestion(
-      id: 'q1',
-      question: 'Which planet is known as the Red Planet?',
-      options: ['Venus', 'Mars', 'Jupiter', 'Mercury'],
-      correctAnswer: 'Mars',
-      difficulty: ChallengeDifficulty.easy,
-    ),
-    ChallengeQuestion(
-      id: 'q2',
-      question: 'The Great Pyramids of Giza are located in which country?',
-      options: ['Mexico', 'Greece', 'Egypt', 'India'],
-      correctAnswer: 'Egypt',
-      difficulty: ChallengeDifficulty.easy,
-    ),
-    ChallengeQuestion(
-      id: 'q3',
-      question: 'How many sides does a hexagon have?',
-      options: ['Five', 'Six', 'Seven', 'Eight'],
-      correctAnswer: 'Six',
-      difficulty: ChallengeDifficulty.easy,
-    ),
-    ChallengeQuestion(
-      id: 'q4',
-      question: 'What is the chemical symbol for gold?',
-      options: ['Ag', 'Fe', 'Au', 'Go'],
-      correctAnswer: 'Au',
-      difficulty: ChallengeDifficulty.medium,
-    ),
-    ChallengeQuestion(
-      id: 'q5',
-      question: 'In which year did World War II end?',
-      options: ['1943', '1944', '1945', '1946'],
-      correctAnswer: '1945',
-      difficulty: ChallengeDifficulty.medium,
-    ),
-    ChallengeQuestion(
-      id: 'q6',
-      question: 'What is the largest ocean on Earth?',
-      options: [
-        'Atlantic Ocean',
-        'Indian Ocean',
-        'Arctic Ocean',
-        'Pacific Ocean',
-      ],
-      correctAnswer: 'Pacific Ocean',
-      difficulty: ChallengeDifficulty.medium,
-    ),
-    ChallengeQuestion(
-      id: 'q7',
-      question: 'Which gas makes up most of Earth’s atmosphere?',
-      options: ['Oxygen', 'Carbon dioxide', 'Nitrogen', 'Hydrogen'],
-      correctAnswer: 'Nitrogen',
-      difficulty: ChallengeDifficulty.medium,
-    ),
-    ChallengeQuestion(
-      id: 'q8',
-      question: 'Which treaty formally ended the state of war between '
-          'Germany and the Allied Powers after World War I?',
-      options: [
-        'Treaty of Paris',
-        'Treaty of Versailles',
-        'Treaty of Rome',
-        'Treaty of Vienna',
-      ],
-      correctAnswer: 'Treaty of Versailles',
-      difficulty: ChallengeDifficulty.hard,
-    ),
-    ChallengeQuestion(
-      id: 'q9',
-      question: 'What is the SI unit of electrical capacitance?',
-      options: ['Ohm', 'Volt', 'Farad', 'Watt'],
-      correctAnswer: 'Farad',
-      difficulty: ChallengeDifficulty.hard,
-    ),
-    ChallengeQuestion(
-      id: 'q10',
-      question: 'Which mathematician is commonly credited with introducing '
-          'the use of imaginary numbers?',
-      options: [
-        'Leonhard Euler',
-        'René Descartes',
-        'Carl Friedrich Gauss',
-        'Rafael Bombelli',
-      ],
-      correctAnswer: 'Rafael Bombelli',
-      difficulty: ChallengeDifficulty.hard,
-    ),
-  ];
+  bool _isLoadingPlayers = false;
+  bool _isLoadingQuestions = false;
+  String? _errorMessage;
+
+  int _pendingSaves = 0;
+
+  // Players
 
   List<OnlinePlayer> get onlinePlayers => _onlinePlayers;
 
@@ -156,19 +54,76 @@ class ChallengeViewModel extends ChangeNotifier {
         return player.isOnline && player.isAvailable;
       }).toList();
 
+  bool get isLoadingPlayers => _isLoadingPlayers;
+
+  bool get isLoadingQuestions => _isLoadingQuestions;
+
+  bool get isSavingResult => _pendingSaves > 0;
+
+  String? get errorMessage => _errorMessage;
+
   String? get selectedPlayerId => _selectedPlayerId;
 
   OnlinePlayer? get selectedPlayer {
-    if (_selectedPlayerId == null) return null;
+    final playerId = _selectedPlayerId;
+
+    if (playerId == null) return null;
 
     for (final player in _onlinePlayers) {
-      if (player.id == _selectedPlayerId) return player;
+      if (player.id == playerId) return player;
     }
 
     return null;
   }
 
-  ChallengeInvitationStatus get invitationStatus => _invitationStatus;
+  Future<void> loadOnlinePlayers() async {
+    _isLoadingPlayers = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _onlinePlayers =
+          await _challengeRepository.getOnlinePlayers();
+
+      if (_selectedPlayerId != null &&
+          !_onlinePlayers.any(
+            (player) =>
+                player.id == _selectedPlayerId &&
+                player.isOnline &&
+                player.isAvailable,
+          )) {
+        _selectedPlayerId = null;
+      }
+    } catch (error) {
+      _errorMessage = 'Failed to load players: $error';
+      debugPrint(_errorMessage);
+    } finally {
+      _isLoadingPlayers = false;
+      notifyListeners();
+    }
+  }
+
+  void selectPlayer(String playerId) {
+    final matchingPlayers =
+        _onlinePlayers.where((player) => player.id == playerId);
+
+    if (matchingPlayers.isEmpty) return;
+
+    final player = matchingPlayers.first;
+
+    if (!player.isOnline || !player.isAvailable) return;
+
+    _selectedPlayerId = playerId;
+    _invitationStatus = ChallengeInvitationStatus.none;
+    _errorMessage = null;
+
+    notifyListeners();
+  }
+
+  // Invitations
+
+  ChallengeInvitationStatus get invitationStatus =>
+      _invitationStatus;
 
   bool get invitationPending =>
       _invitationStatus == ChallengeInvitationStatus.pending;
@@ -178,6 +133,73 @@ class ChallengeViewModel extends ChangeNotifier {
 
   bool get invitationDeclined =>
       _invitationStatus == ChallengeInvitationStatus.declined;
+
+  void sendChallenge() {
+    if (selectedPlayer == null) return;
+
+    _invitationStatus = ChallengeInvitationStatus.pending;
+    _errorMessage = null;
+
+    notifyListeners();
+  }
+
+  Future<void> simulateAcceptance() async {
+    if (!invitationPending || selectedPlayer == null) return;
+
+    _isLoadingQuestions = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final questions = await _challengeRepository.getQuestions(
+        count: totalQuestions,
+      );
+
+      if (questions.isEmpty) {
+        throw StateError('No challenge questions are available.');
+      }
+
+      final opponent = selectedPlayer;
+
+      if (opponent == null) {
+        throw StateError(
+          'The selected player is no longer available.',
+        );
+      }
+
+      final now = DateTime.now();
+      final sessionId = now.microsecondsSinceEpoch.toString();
+
+      final newSession = ChallengeSession(
+        sessionId: sessionId,
+        challengerName: 'You',
+        opponent: opponent,
+        questions: questions,
+        status: ChallengeSessionStatus.ready,
+        createdAt: now,
+      );
+
+      await _challengeRepository.createChallenge(newSession);
+
+      _session = newSession;
+      _invitationStatus = ChallengeInvitationStatus.accepted;
+    } catch (error) {
+      _errorMessage = 'Failed to prepare challenge: $error';
+      debugPrint(_errorMessage);
+    } finally {
+      _isLoadingQuestions = false;
+      notifyListeners();
+    }
+  }
+
+  void simulateRejection() {
+    if (!invitationPending) return;
+
+    _invitationStatus = ChallengeInvitationStatus.declined;
+    notifyListeners();
+  }
+
+  // Session
 
   ChallengeSession? get session => _session;
 
@@ -232,53 +254,7 @@ class ChallengeViewModel extends ChangeNotifier {
     return null;
   }
 
-  void selectPlayer(String playerId) {
-    final player = _onlinePlayers.where((p) => p.id == playerId);
-
-    if (player.isEmpty ||
-        !player.first.isOnline ||
-        !player.first.isAvailable) {
-      return;
-    }
-
-    _selectedPlayerId = playerId;
-    _invitationStatus = ChallengeInvitationStatus.none;
-    notifyListeners();
-  }
-
-  void sendChallenge() {
-    if (selectedPlayer == null) return;
-
-    _invitationStatus = ChallengeInvitationStatus.pending;
-    notifyListeners();
-  }
-
-  void simulateAcceptance() {
-    if (!invitationPending || selectedPlayer == null) return;
-
-    _invitationStatus = ChallengeInvitationStatus.accepted;
-
-    final questions = List<ChallengeQuestion>.from(_questionBank)
-      ..shuffle(_random);
-
-    _session = ChallengeSession(
-      sessionId: DateTime.now().microsecondsSinceEpoch.toString(),
-      challengerName: 'You',
-      opponent: selectedPlayer!,
-      questions: questions,
-      status: ChallengeSessionStatus.ready,
-      createdAt: DateTime.now(),
-    );
-
-    notifyListeners();
-  }
-
-  void simulateRejection() {
-    if (!invitationPending) return;
-
-    _invitationStatus = ChallengeInvitationStatus.declined;
-    notifyListeners();
-  }
+  // Gameplay
 
   void startChallengeMatch() {
     final currentSession = _session;
@@ -308,36 +284,9 @@ class ChallengeViewModel extends ChangeNotifier {
     _fiftyFiftyUsed = false;
     _skipRequested = false;
     _hiddenOptionIndexes = {};
+
     _startQuestionTimer();
-
     notifyListeners();
-  }
-
-  void _startQuestionTimer() {
-    _timer?.cancel();
-
-    _remainingSeconds = secondsPerQuestion;
-    _questionStartedAt = DateTime.now();
-
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!isPlaying) {
-        timer.cancel();
-        return;
-      }
-
-      if (_remainingSeconds > 0) {
-        _remainingSeconds--;
-        notifyListeners();
-      }
-
-      if (_remainingSeconds <= 0) {
-        timer.cancel();
-        _submitLocalAnswer(
-          chosenAnswer: null,
-          outcome: _skipRequested ? 'skipped' : 'timeout',
-        );
-      }
-    });
   }
 
   void answerQuestion(String answer) {
@@ -349,6 +298,7 @@ class ChallengeViewModel extends ChangeNotifier {
     );
   }
 
+  // Skip requests wait for the timer to expire.
   void skipQuestion() {
     if (!isPlaying || _skipRequested) return;
 
@@ -359,7 +309,9 @@ class ChallengeViewModel extends ChangeNotifier {
   void useFiftyFifty() {
     final question = currentQuestion;
 
-    if (!isPlaying || question == null || _fiftyFiftyUsed) return;
+    if (!isPlaying || question == null || _fiftyFiftyUsed) {
+      return;
+    }
 
     final wrongIndexes = <int>[];
 
@@ -377,6 +329,39 @@ class ChallengeViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Timer
+
+  void _startQuestionTimer() {
+    _timer?.cancel();
+
+    _remainingSeconds = secondsPerQuestion;
+    _questionStartedAt = DateTime.now();
+
+    _timer = Timer.periodic(
+      const Duration(seconds: 1),
+      (timer) {
+        if (!isPlaying) {
+          timer.cancel();
+          return;
+        }
+
+        if (_remainingSeconds > 0) {
+          _remainingSeconds--;
+          notifyListeners();
+        }
+
+        if (_remainingSeconds <= 0) {
+          timer.cancel();
+
+          _submitLocalAnswer(
+            chosenAnswer: null,
+            outcome: _skipRequested ? 'skipped' : 'timeout',
+          );
+        }
+      },
+    );
+  }
+
   void _submitLocalAnswer({
     required String? chosenAnswer,
     required String outcome,
@@ -384,7 +369,9 @@ class ChallengeViewModel extends ChangeNotifier {
     final currentSession = _session;
     final question = currentQuestion;
 
-    if (currentSession == null || question == null || !isPlaying) {
+    if (currentSession == null ||
+        question == null ||
+        !isPlaying) {
       return;
     }
 
@@ -401,7 +388,8 @@ class ChallengeViewModel extends ChangeNotifier {
         .toInt();
 
     final isCorrect =
-        chosenAnswer != null && chosenAnswer == question.correctAnswer;
+        chosenAnswer != null &&
+        chosenAnswer == question.correctAnswer;
 
     final pointsAwarded =
         isCorrect ? pointsPerCorrectAnswer : 0;
@@ -429,12 +417,14 @@ class ChallengeViewModel extends ChangeNotifier {
 
       updatedParticipants[localIndex] = participant.copyWith(
         score: participant.score + pointsAwarded,
-        correctCount: participant.correctCount + (isCorrect ? 1 : 0),
+        correctCount:
+            participant.correctCount + (isCorrect ? 1 : 0),
         answers: [...participant.answers, localAnswer],
       );
     }
 
-    _simulateOpponentAnswer(
+    final participantsAfterOpponentAnswer =
+        _opponentSimulator.simulateAnswer(
       question: question,
       questionPosition: currentSession.currentQuestionIndex,
       participants: updatedParticipants,
@@ -442,10 +432,11 @@ class ChallengeViewModel extends ChangeNotifier {
 
     final nextIndex = currentSession.currentQuestionIndex + 1;
 
-    final isLastQuestion = nextIndex >= currentSession.questions.length;
+    final isLastQuestion =
+        nextIndex >= currentSession.questions.length;
 
     _session = currentSession.copyWith(
-      participants: updatedParticipants,
+      participants: participantsAfterOpponentAnswer,
       currentQuestionIndex: nextIndex,
       status: isLastQuestion
           ? ChallengeSessionStatus.finished
@@ -458,6 +449,7 @@ class ChallengeViewModel extends ChangeNotifier {
     if (isLastQuestion) {
       _timer?.cancel();
       _remainingSeconds = 0;
+      _saveCompletedChallenge();
     } else {
       _startQuestionTimer();
     }
@@ -465,68 +457,42 @@ class ChallengeViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _simulateOpponentAnswer({
-    required ChallengeQuestion question,
-    required int questionPosition,
-    required List<ChallengeParticipantState> participants,
-  }) {
-    final opponentIndex = participants.indexWhere(
-      (participant) => !participant.isLocalPlayer,
+  // Saving
+
+  Future<void> _saveCompletedChallenge() async {
+    final completedSession = _session;
+
+    if (completedSession == null) return;
+
+    final completedParticipants =
+        List<ChallengeParticipantState>.unmodifiable(
+      completedSession.participants.map(
+        (participant) => participant.copyWith(
+          answers: List<ChallengeAnswer>.unmodifiable(
+            participant.answers,
+          ),
+        ),
+      ),
     );
 
-    if (opponentIndex == -1) return;
+    _pendingSaves++;
+    notifyListeners();
 
-    final probability =
-        _opponentCorrectProbability(question.difficulty);
-
-    final isCorrect = _random.nextDouble() < probability;
-
-    String? chosenAnswer;
-
-    if (isCorrect) {
-      chosenAnswer = question.correctAnswer;
-    } else {
-      final wrongAnswers = question.options
-          .where((option) => option != question.correctAnswer)
-          .toList();
-
-      chosenAnswer = wrongAnswers[
-          _random.nextInt(wrongAnswers.length)];
-    }
-
-    final pointsAwarded =
-        isCorrect ? pointsPerCorrectAnswer : 0;
-
-    final answer = ChallengeAnswer(
-      questionPosition: questionPosition,
-      chosenAnswer: chosenAnswer,
-      outcome: 'answered',
-      isCorrect: isCorrect,
-      timeTakenMs: 1000 + _random.nextInt(9000),
-      pointsAwarded: pointsAwarded,
-    );
-
-    final opponent = participants[opponentIndex];
-
-    participants[opponentIndex] = opponent.copyWith(
-      score: opponent.score + pointsAwarded,
-      correctCount: opponent.correctCount + (isCorrect ? 1 : 0),
-      answers: [...opponent.answers, answer],
-    );
-  }
-
-  double _opponentCorrectProbability(
-    ChallengeDifficulty difficulty,
-  ) {
-    switch (difficulty) {
-      case ChallengeDifficulty.easy:
-        return 0.80;
-      case ChallengeDifficulty.medium:
-        return 0.60;
-      case ChallengeDifficulty.hard:
-        return 0.40;
+    try {
+      await _challengeRepository.completeChallenge(
+        completedSession.sessionId,
+        completedParticipants,
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Failed to save challenge result: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      _pendingSaves--;
+      notifyListeners();
     }
   }
+
+  // Reset
 
   void resetChallenge() {
     _timer?.cancel();
@@ -541,6 +507,8 @@ class ChallengeViewModel extends ChangeNotifier {
     _skipRequested = false;
     _fiftyFiftyUsed = false;
     _hiddenOptionIndexes = {};
+
+    _errorMessage = null;
 
     notifyListeners();
   }
