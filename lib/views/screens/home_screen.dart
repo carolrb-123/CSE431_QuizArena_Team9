@@ -20,7 +20,8 @@ class HomeScreen extends StatelessWidget {
       last7Days: [true, true, false, true, false, true, true],
     );
     const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    final user = context.watch<AuthViewModel>().user;
+    final auth = context.watch<AuthViewModel>();
+    final user = auth.user;
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
 
@@ -80,7 +81,7 @@ class HomeScreen extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         children: [
           Text(
-            'Welcome, ${user?.displayName ?? 'Player'}',
+            'Welcome, ${user?.displayName ?? (auth.isGuest ? 'Guest' : 'Player')}',
             style: text.headlineMedium,
           ),
           const SizedBox(height: 20),

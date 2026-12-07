@@ -9,8 +9,24 @@ class AuthViewModel extends ChangeNotifier {
   final AuthRepository _repository;
 
   User? get user => _repository.currentUser;
+  bool get isGuest => _isGuest;
+  bool get isReady => _isReady;
+
+  bool _isGuest = false;
+  bool _isReady = false;
   bool isBusy = false;
   String? error;
+
+  Future<void> initialize() async {
+    await Future<void>.delayed(const Duration(milliseconds: 3000));
+    _isReady = true;
+    notifyListeners();
+  }
+
+  void continueAsGuest() {
+    _isGuest = true;
+    notifyListeners();
+  }
 
   Future<bool> signIn(String email, String password) {
     return _run(() => _repository.signIn(email, password));
@@ -24,7 +40,10 @@ class AuthViewModel extends ChangeNotifier {
     return _run(() => _repository.sendPasswordReset(email));
   }
 
-  Future<bool> signOut() => _run(_repository.signOut);
+  Future<bool> signOut() => _run(() async {
+    if (!_isGuest) await _repository.signOut();
+    _isGuest = false;
+  });
 
   Future<bool> _run(Future<void> Function() action) async {
     isBusy = true;

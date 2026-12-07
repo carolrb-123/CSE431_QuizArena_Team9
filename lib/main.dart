@@ -16,6 +16,7 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   final preferences = await SharedPreferences.getInstance();
   final auth = AuthViewModel(AuthRepository(FirebaseAuth.instance));
+  auth.initialize();
 
   runApp(
     MultiProvider(
