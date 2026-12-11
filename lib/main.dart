@@ -1,6 +1,3 @@
-
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,10 +13,20 @@ import 'view_models/settings_view_model.dart';
 import 'view_models/game_view_model.dart';
 import 'view_models/challenge_view_model.dart';
 import 'view_models/leaderboard_view_model.dart';
-import 'view_models/profiel_view_model.dart'; 
+import 'view_models/profiel_view_model.dart';
 import 'view_models/pack_view_model.dart';
 import 'data/repositories/fakes/fake_game_repository.dart';
 import 'data/repositories/fakes/fake_challenge_repository.dart';
+import 'data/local/database_helper.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final databaseHelper = DatabaseHelper();
+  await databaseHelper.initialize();
+
+  runApp(const MyApp());
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
