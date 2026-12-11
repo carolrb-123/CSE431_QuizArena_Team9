@@ -64,4 +64,14 @@ class DatabaseHelper {
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
   }
+
+  Database get database {
+    final db = _database;
+    if (db == null) {
+      throw StateError('Initialize the database first.');
+    }
+    return db;
+  }
 }
+
+
