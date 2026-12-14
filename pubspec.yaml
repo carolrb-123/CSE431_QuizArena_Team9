@@ -46,6 +46,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   dio: ^5.11.1
   sqflite_common: ^2.5.18
+  cloud_firestore: ^7.3.0
 
 
 dev_dependencies:

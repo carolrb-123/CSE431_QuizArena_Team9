@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "995017142350",
+    "project_id": "quizarena-21e76",
+    "storage_bucket": "quizarena-21e76.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:995017142350:android:27d438f89e65a2e78cd31f",
+        "android_client_info": {
+          "package_name": "com.example.project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnCtRWzXEfwZ_FJBx3GpzLBoKSJWdthjs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
