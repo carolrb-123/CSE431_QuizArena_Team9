@@ -12,15 +12,17 @@ abstract class GameRepository {
 
   Future<List<GameQuestion>> getPackQuestions(String packId);
 
-  /// Saves the match and its players, returning the match ID.
   Future<String> saveMatch(
     GameMatch match,
     List<GamePlayer> players,
   );
 
-  /// Saves answers, associating each with its player using turn order.
   Future<void> saveAnswers(
     String matchId,
     List<MatchAnswer> answers,
   );
+
+  /// Uploads locally queued scores to Firestore.
+  /// Failed uploads remain queued for retry.
+  Future<void> syncPendingScores();
 }

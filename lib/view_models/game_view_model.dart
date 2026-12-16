@@ -15,9 +15,7 @@ class GameViewModel extends ChangeNotifier {
   static const int pointsPerCorrectAnswer = 1;
   static const int maxQuestions = 10;
 
-  // --------------------------------------------------
   // CATEGORIES
-  // --------------------------------------------------
 
   List<GameCategory> _categories = [];
 
@@ -42,9 +40,7 @@ class GameViewModel extends ChangeNotifier {
     }
   }
 
-  // --------------------------------------------------
   // GAME STATE
-  // --------------------------------------------------
 
   GameStatus status = GameStatus.setup;
   GameMode mode = GameMode.solo;
@@ -79,15 +75,14 @@ class GameViewModel extends ChangeNotifier {
 
   bool get fiftyFiftyUsed {
     final player = currentPlayer;
+
     return player != null &&
         _playersWhoUsedFiftyFifty.contains(player.turnOrder);
   }
 
   bool get skipUsed => false;
 
-  // --------------------------------------------------
   // GETTERS
-  // --------------------------------------------------
 
   GameQuestion? get currentQuestion {
     if (currentQuestionIndex < 0 ||
@@ -108,12 +103,14 @@ class GameViewModel extends ChangeNotifier {
     return players[currentPlayerIndex];
   }
 
-  int get totalScore =>
-      players.fold(0, (sum, player) => sum + player.score);
+  int get totalScore {
+    return players.fold(
+      0,
+      (sum, player) => sum + player.score,
+    );
+  }
 
-  // --------------------------------------------------
   // START GAME
-  // --------------------------------------------------
 
   Future<void> startGame({
     required GameMode selectedMode,
@@ -121,9 +118,9 @@ class GameViewModel extends ChangeNotifier {
     required GameDifficulty selectedDifficulty,
     required int selectedQuestionCount,
     required List<String> playerNames,
+    required String createdByPlayerId,
     bool isDaily = false,
     String? selectedPackId,
-    String? createdByPlayerId,
   }) async {
     _timer?.cancel();
 
@@ -139,9 +136,14 @@ class GameViewModel extends ChangeNotifier {
       selectedPackId == null ? 3 : 2,
       maxQuestions,
     );
+
     this.selectedPackId = selectedPackId;
 
-    // Load questions from the real repository.
+    if (createdByPlayerId.isEmpty) {
+      throw StateError('A local player ID is required.');
+    }
+
+    // Load questions.
     final List<GameQuestion> loadedQuestions;
 
     if (selectedPackId != null) {
@@ -187,7 +189,8 @@ class GameViewModel extends ChangeNotifier {
         ),
       ];
     } else {
-      if (cleanedNames.length < 2 || cleanedNames.length > 4) {
+      if (cleanedNames.length < 2 ||
+          cleanedNames.length > 4) {
         throw StateError(
           'Pass & Play requires between two and four players.',
         );
@@ -234,9 +237,7 @@ class GameViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --------------------------------------------------
   // TIMER
-  // --------------------------------------------------
 
   void _startQuestionTimer() {
     _timer?.cancel();
@@ -265,12 +266,11 @@ class GameViewModel extends ChangeNotifier {
     );
   }
 
-  // --------------------------------------------------
   // ANSWERING
-  // --------------------------------------------------
 
   void answerQuestion(String answer) {
-    if (status != GameStatus.playing || currentQuestion == null) {
+    if (status != GameStatus.playing ||
+        currentQuestion == null) {
       return;
     }
 
@@ -285,9 +285,7 @@ class GameViewModel extends ChangeNotifier {
     _recordAnswer(null, 'skipped');
   }
 
-  // --------------------------------------------------
   // 50/50
-  // --------------------------------------------------
 
   void useFiftyFifty() {
     final question = currentQuestion;
@@ -317,11 +315,12 @@ class GameViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --------------------------------------------------
   // RECORD ANSWER
-  // --------------------------------------------------
 
-  void _recordAnswer(String? chosenAnswer, String outcome) {
+  void _recordAnswer(
+    String? chosenAnswer,
+    String outcome,
+  ) {
     final question = currentQuestion;
     final player = currentPlayer;
 
@@ -343,8 +342,11 @@ class GameViewModel extends ChangeNotifier {
         .clamp(0, secondsPerQuestion * 1000)
         .toInt();
 
-    final isCorrect = chosenAnswer == question.correctAnswer;
-    final points = isCorrect ? pointsPerCorrectAnswer : 0;
+    final isCorrect =
+        chosenAnswer == question.correctAnswer;
+
+    final points =
+        isCorrect ? pointsPerCorrectAnswer : 0;
 
     answers.add(
       MatchAnswer(
@@ -352,7 +354,9 @@ class GameViewModel extends ChangeNotifier {
         questionPosition: currentQuestionIndex + 1,
         sourceQuestionId: question.sourceQuestionId,
         questionText: question.questionText,
-        options: List<String>.unmodifiable(question.options),
+        options: List<String>.unmodifiable(
+          question.options,
+        ),
         correctAnswer: question.correctAnswer,
         chosenAnswer: chosenAnswer,
         outcome: outcome,
@@ -364,7 +368,8 @@ class GameViewModel extends ChangeNotifier {
 
     players[currentPlayerIndex] = player.copyWith(
       score: player.score + points,
-      correctCount: player.correctCount + (isCorrect ? 1 : 0),
+      correctCount:
+          player.correctCount + (isCorrect ? 1 : 0),
     );
 
     if (currentQuestionIndex + 1 >= questions.length) {
@@ -374,7 +379,8 @@ class GameViewModel extends ChangeNotifier {
 
     currentQuestionIndex++;
 
-    if (mode == GameMode.passAndPlay && players.isNotEmpty) {
+    if (mode == GameMode.passAndPlay &&
+        players.isNotEmpty) {
       currentPlayerIndex =
           (currentPlayerIndex + 1) % players.length;
     }
@@ -385,9 +391,7 @@ class GameViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --------------------------------------------------
   // FINISH AND SAVE GAME
-  // --------------------------------------------------
 
   void _finishGame() {
     _timer?.cancel();
@@ -431,7 +435,12 @@ class GameViewModel extends ChangeNotifier {
         completedAnswers,
       );
 
-      debugPrint('Game result saved successfully: $matchId');
+      // Upload queued scores. Failures remain queued locally.
+      await _gameRepository.syncPendingScores();
+
+      debugPrint(
+        'Game result saved successfully: $matchId',
+      );
     } catch (error, stackTrace) {
       debugPrint('Failed to save game result: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -441,9 +450,7 @@ class GameViewModel extends ChangeNotifier {
     }
   }
 
-  // --------------------------------------------------
   // RESET
-  // --------------------------------------------------
 
   void resetGame() {
     _timer?.cancel();

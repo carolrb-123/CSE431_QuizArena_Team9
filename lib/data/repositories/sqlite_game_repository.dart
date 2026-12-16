@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:math';
 
@@ -7,27 +6,35 @@ import '../../models/pack.dart';
 import '../local/database_helper.dart';
 import 'game_repository.dart';
 import 'pack_repository.dart';
+import 'score_sync_repository.dart';
 import 'trivia_repository.dart';
+
+import 'package:flutter/foundation.dart';
 
 class SqliteGameRepository implements GameRepository {
   SqliteGameRepository({
     required DatabaseHelper databaseHelper,
     required TriviaRepository triviaRepository,
     required PackRepository packRepository,
-  })  : _databaseHelper = databaseHelper,
-        _triviaRepository = triviaRepository,
-        _packRepository = packRepository;
+    required ScoreSyncRepository scoreSyncRepository,
+  }) : _databaseHelper = databaseHelper,
+       _triviaRepository = triviaRepository,
+       _packRepository = packRepository,
+       _scoreSyncRepository = scoreSyncRepository;
 
   final DatabaseHelper _databaseHelper;
   final TriviaRepository _triviaRepository;
   final PackRepository _packRepository;
+  final ScoreSyncRepository _scoreSyncRepository;
 
   String _newId(String prefix) {
     final random = Random.secure();
+
     final suffix = List.generate(
       16,
       (_) => random.nextInt(16).toRadixString(16),
     ).join();
+
     return '${prefix}_${DateTime.now().microsecondsSinceEpoch}_$suffix';
   }
 
@@ -61,7 +68,6 @@ class SqliteGameRepository implements GameRepository {
       }).toList();
     }
 
-    // TriviaRepository fetches from the API and caches the categories.
     return _triviaRepository.getCategories();
   }
 
@@ -100,10 +106,7 @@ class SqliteGameRepository implements GameRepository {
   }
 
   @override
-  Future<String> saveMatch(
-    GameMatch match,
-    List<GamePlayer> players,
-  ) async {
+  Future<String> saveMatch(GameMatch match, List<GamePlayer> players) async {
     if (players.isEmpty) {
       throw ArgumentError('A match must have at least one player.');
     }
@@ -112,7 +115,13 @@ class SqliteGameRepository implements GameRepository {
     final matchId = match.matchId ?? _newId('match');
 
     final creatorId = match.createdByPlayerId;
-    if (creatorId == null) throw StateError('Missing local match creator.');
+
+    if (creatorId == null || creatorId.isEmpty) {
+      throw StateError(
+        'Missing local match creator. '
+        'The authenticated or guest player ID must be supplied.',
+      );
+    }
 
     await db.transaction((txn) async {
       await txn.insert('matches', {
@@ -124,14 +133,10 @@ class SqliteGameRepository implements GameRepository {
         'mode': match.packId != null
             ? 'custom_pack'
             : match.mode == GameMode.passAndPlay
-                ? 'pass_and_play'
-                : 'solo',
+            ? 'pass_and_play'
+            : 'solo',
         'difficulty': _difficultyToDb(match.difficulty),
-        'status': match.status == GameStatus.finished
-            ? 'completed'
-            : match.status == GameStatus.setup
-                ? 'playing'
-                : 'playing',
+        'status': match.status == GameStatus.finished ? 'completed' : 'playing',
         'started_at': (match.startedAt ?? DateTime.now())
             .toUtc()
             .toIso8601String(),
@@ -155,12 +160,7 @@ class SqliteGameRepository implements GameRepository {
   }
 
   @override
-  Future<void> saveAnswers(
-    String matchId,
-    List<MatchAnswer> answers,
-  ) async {
-    if (answers.isEmpty) return;
-
+  Future<void> saveAnswers(String matchId, List<MatchAnswer> answers) async {
     final db = _databaseHelper.database;
 
     await db.transaction((txn) async {
@@ -177,8 +177,7 @@ class SqliteGameRepository implements GameRepository {
       };
 
       for (final answer in answers) {
-        final matchPlayerId =
-            playerIdsByTurn[answer.playerTurnOrder];
+        final matchPlayerId = playerIdsByTurn[answer.playerTurnOrder];
 
         if (matchPlayerId == null) {
           throw StateError(
@@ -206,6 +205,148 @@ class SqliteGameRepository implements GameRepository {
           'points_awarded': answer.pointsAwarded,
         });
       }
+
+      // Queue scores only for completed, single-player account games.
+      final matchRows = await txn.rawQuery(
+        '''
+        SELECT
+          m.mode,
+          m.status,
+          mp.match_player_id,
+          mp.score,
+          p.firebase_uid
+        FROM matches m
+        JOIN match_players mp
+          ON mp.match_id = m.match_id
+        LEFT JOIN players p
+          ON p.player_id = mp.player_id
+        WHERE m.match_id = ?
+        ''',
+        [matchId],
+      );
+
+      if (matchRows.length != 1) {
+        return;
+      }
+
+      final row = matchRows.first;
+
+      final mode = row['mode'] as String?;
+      final status = row['status'] as String?;
+      final firebaseUid = row['firebase_uid'] as String?;
+
+      if (status != 'completed' ||
+          firebaseUid == null ||
+          firebaseUid.isEmpty ||
+          (mode != 'solo' && mode != 'custom_pack')) {
+        return;
+      }
+
+      final matchPlayerId = row['match_player_id'] as String;
+
+      final existing = await txn.query(
+        'pending_scores',
+        columns: ['upload_id'],
+        where: 'match_player_id = ?',
+        whereArgs: [matchPlayerId],
+        limit: 1,
+      );
+
+      if (existing.isNotEmpty) {
+        return;
+      }
+
+      final answerStats = await txn.rawQuery(
+        '''
+        SELECT
+          COUNT(*) AS total_answers,
+          COALESCE(SUM(is_correct), 0) AS correct_answers
+        FROM match_answers
+        WHERE match_player_id = ?
+        ''',
+        [matchPlayerId],
+      );
+
+      final stats = answerStats.first;
+
+      final payload = {
+        'firebaseUid': firebaseUid,
+        'matchId': matchId,
+        'score': row['score'],
+        'correctAnswers': stats['correct_answers'],
+        'totalAnswers': stats['total_answers'],
+      };
+
+      await txn.insert('pending_scores', {
+        'upload_id': matchId,
+        'match_player_id': matchPlayerId,
+        'payload_json': jsonEncode(payload),
+        'queued_at': DateTime.now().toUtc().toIso8601String(),
+        'retry_count': 0,
+        'next_retry_at': null,
+        'last_error': null,
+      });
     });
+  }
+
+  @override
+  Future<void> syncPendingScores() async {
+    final db = _databaseHelper.database;
+
+    final now = DateTime.now().toUtc().toIso8601String();
+
+    final pending = await db.query(
+      'pending_scores',
+      where: 'next_retry_at IS NULL OR next_retry_at <= ?',
+      whereArgs: [now],
+      orderBy: 'queued_at ASC',
+    );
+
+    for (final item in pending) {
+      final uploadId = item['upload_id'] as String;
+
+      final payload =
+          jsonDecode(item['payload_json'] as String) as Map<String, dynamic>;
+
+      try {
+        await _scoreSyncRepository.uploadMatchScore(
+          firebaseUid: payload['firebaseUid'] as String,
+          matchId: payload['matchId'] as String,
+          score: (payload['score'] as num).toInt(),
+          correctAnswers: (payload['correctAnswers'] as num).toInt(),
+          totalAnswers: (payload['totalAnswers'] as num).toInt(),
+        );
+
+        await db.delete(
+          'pending_scores',
+          where: 'upload_id = ?',
+          whereArgs: [uploadId],
+        );
+
+        debugPrint('Score uploaded successfully: $uploadId');
+      } catch (error) {
+        final retryCount = (item['retry_count'] as int) + 1;
+
+        final delayMinutes = (1 << (retryCount - 1)).clamp(1, 60);
+
+        final nextRetry = DateTime.now()
+            .toUtc()
+            .add(Duration(minutes: delayMinutes))
+            .toIso8601String();
+
+        await db.update(
+          'pending_scores',
+          {
+            'retry_count': retryCount,
+            'next_retry_at': nextRetry,
+            'last_error': error.toString(),
+          },
+          where: 'upload_id = ?',
+          whereArgs: [uploadId],
+        );
+
+        debugPrint('Score upload failed. Retry $retryCount scheduled: $error');
+      }
+    }
   }
 }

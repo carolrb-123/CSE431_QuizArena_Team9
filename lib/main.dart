@@ -26,6 +26,7 @@ import 'data/repositories/firestore_challenge_repository.dart';
 import 'data/repositories/firestore_pack_repository.dart';
 import 'data/repositories/firestore_play_history_repository.dart';
 import 'data/repositories/firestore_profile_repository.dart';
+import 'data/repositories/firestore_score_sync_repository.dart';
 import 'data/repositories/home_repository.dart';
 import 'data/repositories/sqlite_game_repository.dart';
 import 'data/repositories/trivia_repository.dart';
@@ -67,15 +68,27 @@ Future<void> main() async {
   final preferences = await SharedPreferences.getInstance();
 
   final firestore = FirebaseFirestore.instance;
-  final access = CloudAccess(() => FirebaseAuth.instance.currentUser?.uid);
-  final profileRepo = FirestoreProfileRepository(access, firestore: firestore);
+
+  // Cloud access and profile repositories.
+  final access = CloudAccess(
+    () => FirebaseAuth.instance.currentUser?.uid,
+  );
+
+  final profileRepo = FirestoreProfileRepository(
+    access,
+    firestore: firestore,
+  );
 
   // Authentication.
   final auth = AuthViewModel(
-    AuthRepository(FirebaseAuth.instance, profileRepo.createProfileIfMissing),
+    AuthRepository(
+      FirebaseAuth.instance,
+      profileRepo.createProfileIfMissing,
+    ),
     databaseHelper.getOrCreatePlayer,
     setPresence: profileRepo.setPresence,
   );
+
   auth.initialize();
 
   // Settings.
@@ -119,7 +132,7 @@ Future<void> main() async {
     currentPlayerId: () => auth.requireLocalPlayerId(),
   );
 
-  // Real Firestore repositories.
+  // Shared packs are cached in SQLite for offline play.
   final localPacks = PackLocalDataSource(databaseHelper.database);
   final packRepo = FirestorePackRepository(
     access,
@@ -133,15 +146,22 @@ Future<void> main() async {
     firestore: firestore,
   );
 
-  // Real SQLite gameplay repository.
-  // Questions come from TriviaRepository.
-  // Custom packs come from FirestorePackRepository.
-  // Matches, players, and answers are saved in SQLCipher SQLite.
+  // Score synchronization.
+  final scoreSyncRepo = FirestoreScoreSyncRepository(
+    firestore: firestore,
+  );
+
+  // SQLite gameplay repository.
   final gameRepo = SqliteGameRepository(
     databaseHelper: databaseHelper,
     triviaRepository: triviaRepo,
     packRepository: packRepo,
+    scoreSyncRepository: scoreSyncRepo,
   );
+
+  // Attempt to upload previously queued scores.
+  // Failed uploads remain in SQLite for a later retry.
+  unawaited(gameRepo.syncPendingScores());
 
   // Application providers.
   runApp(
@@ -176,7 +196,10 @@ Future<void> main() async {
         ),
 
         ChangeNotifierProvider(
-          create: (_) => ChallengeViewModel(challengeRepo, () => auth.user),
+          create: (_) => ChallengeViewModel(
+            challengeRepo,
+            () => auth.user,
+          ),
         ),
 
         ChangeNotifierProvider(

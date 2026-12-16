@@ -1,12 +1,17 @@
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class Player {
   final String id;
-  final String? firebaseUid; // Matches ERD firebase_uid
-  final String displayName; // Matches ERD nickname
+  final String? firebaseUid;
+  final String displayName;
+
   final int totalScore;
   final int weeklyScore;
   final int totalMatches;
   final int correctAnswers;
   final int totalAnswers;
+
   final DateTime? createdAt;
 
   Player({
@@ -21,8 +26,11 @@ class Player {
     this.createdAt,
   });
 
-  /// Derived property for Profile Accuracy Chart (Task #5 requirement)
-  double get accuracy => totalAnswers == 0 ? 0 : correctAnswers / totalAnswers;
+  double get accuracy {
+    return totalAnswers == 0
+        ? 0
+        : correctAnswers / totalAnswers;
+  }
 
   Map<String, dynamic> toMap() {
     return {
@@ -38,19 +46,39 @@ class Player {
     };
   }
 
+  static DateTime? _parseCreatedAt(dynamic value) {
+    if (value == null) return null;
+
+    if (value is DateTime) {
+      return value;
+    }
+
+    if (value is Timestamp) {
+      return value.toDate();
+    }
+
+    if (value is String) {
+      return DateTime.tryParse(value);
+    }
+
+    return null;
+  }
+
   factory Player.fromMap(Map<String, dynamic> map) {
     return Player(
       id: map['id'] ?? map['player_id'] ?? '',
       firebaseUid: map['firebaseUid'] ?? map['firebase_uid'],
       displayName: map['displayName'] ?? map['nickname'] ?? '',
-      totalScore: map['totalScore']?.toInt() ?? 0,
-      weeklyScore: map['weeklyScore']?.toInt() ?? 0,
-      totalMatches: map['totalMatches']?.toInt() ?? 0,
-      correctAnswers: map['correctAnswers']?.toInt() ?? 0,
-      totalAnswers: map['totalAnswers']?.toInt() ?? 0,
-      createdAt: map['createdAt'] != null
-          ? DateTime.tryParse(map['createdAt'])
-          : (map['created_at'] != null ? DateTime.tryParse(map['created_at']) : null),
+      totalScore: (map['totalScore'] as num?)?.toInt() ?? 0,
+      weeklyScore: (map['weeklyScore'] as num?)?.toInt() ?? 0,
+      totalMatches: (map['totalMatches'] as num?)?.toInt() ?? 0,
+      correctAnswers:
+          (map['correctAnswers'] as num?)?.toInt() ?? 0,
+      totalAnswers:
+          (map['totalAnswers'] as num?)?.toInt() ?? 0,
+      createdAt: _parseCreatedAt(
+        map['createdAt'] ?? map['created_at'],
+      ),
     );
   }
 }
