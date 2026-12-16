@@ -5,14 +5,13 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
 
+import '../core/errors/app_exceptions.dart';
 import '../models/challenge_models.dart';
 import '../data/repositories/challenge_repository.dart';
 import 'helpers/challenge_opponent_simulator.dart';
 
 class ChallengeViewModel extends ChangeNotifier {
-  ChallengeViewModel(this._challengeRepository, this._currentUser) {
-    loadOnlinePlayers();
-  }
+  ChallengeViewModel(this._challengeRepository, this._currentUser);
 
   final User? Function() _currentUser;
   String? _challengerId;
@@ -20,7 +19,7 @@ class ChallengeViewModel extends ChangeNotifier {
   final ChallengeOpponentSimulator _opponentSimulator =
       ChallengeOpponentSimulator();
 
-  static const int secondsPerQuestion = 10;
+  static const int secondsPerQuestion = 35;
   static const int pointsPerCorrectAnswer = 1;
   static const int totalQuestions = 10;
 
@@ -43,6 +42,10 @@ class ChallengeViewModel extends ChangeNotifier {
   List<OnlinePlayer> _onlinePlayers = [];
 
   bool _isLoadingPlayers = false;
+  int _playerRequest = 0;
+  String? _playersForUid;
+  String? _playerLoadError;
+  String? get playerLoadError => _playerLoadError;
   bool _isLoadingQuestions = false;
   String? _errorMessage;
 
@@ -80,13 +83,23 @@ class ChallengeViewModel extends ChangeNotifier {
   }
 
   Future<void> loadOnlinePlayers() async {
+    final uid = _currentUser()?.uid;
+    final request = ++_playerRequest;
+    if (uid != _playersForUid) {
+      _playersForUid = uid;
+      _onlinePlayers = [];
+      resetChallenge();
+    }
     _isLoadingPlayers = true;
-    _errorMessage = null;
+    _playerLoadError = null;
     notifyListeners();
 
     try {
-      _onlinePlayers =
-          await _challengeRepository.getOnlinePlayers();
+      if (uid == null) return;
+      final players = await _challengeRepository.getOnlinePlayers();
+      if (request != _playerRequest || uid != _currentUser()?.uid) return;
+      _onlinePlayers = players.where((player) =>
+          player.id != uid && player.isOnline && player.isAvailable).toList();
 
       if (_selectedPlayerId != null &&
           !_onlinePlayers.any(
@@ -96,17 +109,22 @@ class ChallengeViewModel extends ChangeNotifier {
                 player.isAvailable,
           )) {
         _selectedPlayerId = null;
+        _invitationStatus = ChallengeInvitationStatus.none;
       }
     } catch (error) {
-      _errorMessage = 'Failed to load players: $error';
-      debugPrint(_errorMessage);
+      if (request != _playerRequest || uid != _currentUser()?.uid) return;
+      _playerLoadError = 'Could not load players. Tap refresh to try again.';
+      debugPrint('Failed to load players: $error');
     } finally {
-      _isLoadingPlayers = false;
-      notifyListeners();
+      if (request == _playerRequest) {
+        _isLoadingPlayers = false;
+        notifyListeners();
+      }
     }
   }
 
   void selectPlayer(String playerId) {
+    if (_isLoadingQuestions) return;
     final matchingPlayers =
         _onlinePlayers.where((player) => player.id == playerId);
 
@@ -147,6 +165,7 @@ class ChallengeViewModel extends ChangeNotifier {
   }
 
   Future<void> simulateAcceptance() async {
+    if (_isLoadingQuestions) return;
     final user = _currentUser();
     if (user == null || !invitationPending || selectedPlayer == null) return;
 
@@ -190,9 +209,11 @@ class ChallengeViewModel extends ChangeNotifier {
       _challengerId = user.uid;
       _session = newSession;
       _invitationStatus = ChallengeInvitationStatus.accepted;
+    } on AppException catch (error) {
+      _errorMessage = error.message;
     } catch (error) {
-      _errorMessage = 'Failed to prepare challenge: $error';
-      debugPrint(_errorMessage);
+      _errorMessage = 'Could not prepare the challenge. Please try again.';
+      debugPrint('Failed to prepare challenge: $error');
     } finally {
       _isLoadingQuestions = false;
       notifyListeners();
@@ -200,7 +221,7 @@ class ChallengeViewModel extends ChangeNotifier {
   }
 
   void simulateRejection() {
-    if (!invitationPending) return;
+    if (_isLoadingQuestions || !invitationPending) return;
 
     _invitationStatus = ChallengeInvitationStatus.declined;
     notifyListeners();
@@ -524,6 +545,7 @@ class ChallengeViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _playerRequest++;
     _timer?.cancel();
     super.dispose();
   }

@@ -1,12 +1,19 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../data/repositories/auth_repository.dart';
 
 class AuthViewModel extends ChangeNotifier {
-  AuthViewModel(this._repository, this._getOrCreatePlayer);
+  AuthViewModel(
+    this._repository,
+    this._getOrCreatePlayer, {
+    this._setPresence,
+  });
 
   final AuthRepository _repository;
+  final Future<void> Function(String, String, bool)? _setPresence;
   final Future<String> Function({
     required String? firebaseUid,
     required String nickname,
@@ -50,6 +57,7 @@ class AuthViewModel extends ChangeNotifier {
             : (name == null || name.isEmpty ? 'Player' : name),
       );
       _isGuest = guest;
+      if (account != null) unawaited(_publishPresence(account, true));
     } catch (e) {
       debugPrint('Local player setup failed: $e');
       throw StateError(
@@ -58,8 +66,37 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> _publishPresence(User account, bool online) async {
+    final publish = _setPresence;
+    if (publish == null) return;
+    final name = account.displayName?.trim();
+    try {
+      await publish(
+        account.uid,
+        name == null || name.isEmpty ? 'Player' : name,
+        online,
+      ).timeout(const Duration(seconds: 3));
+    } catch (e) {
+      // A missing connection must not prevent local play or lock users in.
+      debugPrint('Could not confirm presence update: $e');
+    }
+  }
+
+  Future<void> _signOutAccount() async {
+    final account = user;
+    if (account == null) return;
+    // The write needs the current user's Firestore permissions.
+    await _publishPresence(account, false);
+    try {
+      await _repository.signOut();
+    } catch (_) {
+      if (user?.uid == account.uid) unawaited(_publishPresence(account, true));
+      rethrow;
+    }
+  }
+
   Future<bool> continueAsGuest() => _run(() async {
-    if (user != null) await _repository.signOut();
+    await _signOutAccount();
     await _resolveLocalPlayer(guest: true);
   });
 
@@ -88,7 +125,7 @@ class AuthViewModel extends ChangeNotifier {
   }
 
   Future<bool> signOut() => _run(() async {
-    if (!_isGuest) await _repository.signOut();
+    if (!_isGuest) await _signOutAccount();
     _localPlayerId = null;
     _isGuest = false;
   });

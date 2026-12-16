@@ -1,10 +1,13 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/challenge_models.dart';
 import '../../view_models/challenge_view_model.dart';
+import '../../view_models/voice_view_model.dart';
 
 class ChallengeGameScreen extends StatelessWidget {
   const ChallengeGameScreen({super.key});
@@ -143,7 +146,18 @@ class ChallengeGameScreen extends StatelessWidget {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 16),
+                          if (!challenge.skipRequested && challenge.remainingSeconds > 0)
+                            _ChallengeVoiceControls(
+                              key: ValueKey((
+                                session.sessionId,
+                                challenge.currentQuestionIndex,
+                                challenge.hiddenOptionIndexes.length,
+                              )),
+                              challenge: challenge,
+                              question: question,
+                            ),
+                          const SizedBox(height: 16),
 
                           // Hidden 50/50 options are removed completely.
                           ...List.generate(
@@ -160,7 +174,7 @@ class ChallengeGameScreen extends StatelessWidget {
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: _AnswerOption(
-                                label: option,
+                                label: '${String.fromCharCode(65 + index)}. $option',
                                 enabled: !challenge.skipRequested,
                                 onTap: () {
                                   challenge.answerQuestion(option);
@@ -242,6 +256,121 @@ class ChallengeGameScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _ChallengeVoiceControls extends StatefulWidget {
+  const _ChallengeVoiceControls({
+    super.key,
+    required this.challenge,
+    required this.question,
+  });
+
+  final ChallengeViewModel challenge;
+  final ChallengeQuestion question;
+
+  @override
+  State<_ChallengeVoiceControls> createState() => _ChallengeVoiceControlsState();
+}
+
+class _ChallengeVoiceControlsState extends State<_ChallengeVoiceControls> {
+  late final VoiceViewModel _voice;
+  bool _listening = false;
+  bool _cancelled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _voice = context.read<VoiceViewModel>();
+  }
+
+  @override
+  void dispose() {
+    if (_listening) unawaited(_voice.cancelListening());
+    if (_voice.isSpeaking) unawaited(_voice.stopSpeaking());
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    final question = widget.question;
+    final hidden = widget.challenge.hiddenOptionIndexes;
+    if (hidden.isEmpty) {
+      await _voice.readQuestion(question.question, question.options);
+      return;
+    }
+    // Preserve the original option letters after using 50/50.
+    final text = StringBuffer('Question. ${question.question}. ');
+    for (final entry in question.options.asMap().entries) {
+      if (hidden.contains(entry.key)) continue;
+      text.write('Option ${String.fromCharCode(65 + entry.key)}: ${entry.value}. ');
+    }
+    await _voice.speak(text.toString());
+  }
+
+  Future<void> _listen() async {
+    if (_listening) {
+      _cancelled = true;
+      await _voice.cancelListening();
+      return;
+    }
+    final game = widget.challenge;
+    final question = widget.question;
+    final position = game.currentQuestionIndex;
+    final hiddenCount = game.hiddenOptionIndexes.length;
+    _cancelled = false;
+    setState(() => _listening = true);
+    try {
+      final index = await _voice.listenForAnswer(question.options);
+      if (!mounted || _cancelled || !game.isPlaying || game.skipRequested ||
+          game.remainingSeconds <= 0 || game.currentQuestionIndex != position ||
+          game.hiddenOptionIndexes.length != hiddenCount) {
+        return;
+      }
+      if (index != null && index >= 0 && index < question.options.length &&
+          !game.hiddenOptionIndexes.contains(index)) {
+        game.answerQuestion(question.options[index]);
+      } else {
+        _showError(_voice.lastError ?? 'Say a visible option letter or its answer.');
+      }
+    } catch (_) {
+      if (mounted && !_cancelled) _showError('Voice input failed. Please try again.');
+    } finally {
+      if (mounted) setState(() => _listening = false);
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final voice = context.watch<VoiceViewModel>();
+    return Column(
+      children: [
+        Wrap(
+          spacing: 10,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _listening ? null : voice.isSpeaking ? voice.stopSpeaking : _read,
+              icon: Icon(voice.isSpeaking ? Icons.stop : Icons.volume_up_outlined),
+              label: Text(voice.isSpeaking ? 'Stop reading' : 'Read aloud'),
+            ),
+            FilledButton.icon(
+              onPressed: _listen,
+              icon: Icon(_listening ? Icons.mic_off : Icons.mic_none),
+              label: Text(_listening ? 'Cancel' : 'Answer by voice'),
+            ),
+          ],
+        ),
+        if (voice.isListening)
+          Text(voice.transcript.isEmpty
+              ? 'Say the option letter or the answer.'
+              : 'Heard: ${voice.transcript}'),
+      ],
     );
   }
 }

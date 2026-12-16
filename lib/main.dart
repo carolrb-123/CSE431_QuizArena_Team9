@@ -73,6 +73,7 @@ Future<void> main() async {
   final auth = AuthViewModel(
     AuthRepository(FirebaseAuth.instance, profileRepo.createProfileIfMissing),
     databaseHelper.getOrCreatePlayer,
+    setPresence: profileRepo.setPresence,
   );
   auth.initialize();
 
@@ -120,7 +121,11 @@ Future<void> main() async {
   // Real Firestore repositories.
   final packRepo = FirestorePackRepository(access, firestore: firestore);
 
-  final challengeRepo = FirestoreChallengeRepository(access, firestore: firestore);
+  final challengeRepo = FirestoreChallengeRepository(
+    access,
+    triviaRepository: triviaRepo,
+    firestore: firestore,
+  );
 
   // Real SQLite gameplay repository.
   // Questions come from TriviaRepository.

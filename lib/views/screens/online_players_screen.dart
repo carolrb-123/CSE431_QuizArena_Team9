@@ -6,8 +6,21 @@ import 'package:go_router/go_router.dart';
 import '../../models/challenge_models.dart';
 import '../../view_models/challenge_view_model.dart';
 
-class OnlinePlayersScreen extends StatelessWidget {
+class OnlinePlayersScreen extends StatefulWidget {
   const OnlinePlayersScreen({super.key});
+
+  @override
+  State<OnlinePlayersScreen> createState() => _OnlinePlayersScreenState();
+}
+
+class _OnlinePlayersScreenState extends State<OnlinePlayersScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ChallengeViewModel>().loadOnlinePlayers();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +35,15 @@ class OnlinePlayersScreen extends StatelessWidget {
           appBar: AppBar(
             title: const Text('Challenge a Player'),
             centerTitle: true,
+            actions: [
+              IconButton(
+                tooltip: 'Refresh players',
+                onPressed: challenge.isLoadingPlayers || challenge.isLoadingQuestions
+                    ? null
+                    : challenge.loadOnlinePlayers,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
           ),
           body: SafeArea(
             child: ListView(
@@ -105,6 +127,13 @@ class OnlinePlayersScreen extends StatelessWidget {
 
                 const SizedBox(height: 12),
 
+                if (challenge.isLoadingPlayers)
+                  const LinearProgressIndicator()
+                else if (challenge.playerLoadError != null)
+                  Text(challenge.playerLoadError!, style: TextStyle(color: colors.error))
+                else if (challenge.onlinePlayers.isEmpty)
+                  const Text('No opponents available. Refresh when a friend signs in.'),
+
                 ...challenge.onlinePlayers.map(
                   (player) {
                     final selected =
@@ -113,7 +142,7 @@ class OnlinePlayersScreen extends StatelessWidget {
                     return _PlayerCard(
                       player: player,
                       selected: selected,
-                      onTap: player.isOnline && player.isAvailable
+                      onTap: !challenge.isLoadingQuestions && player.isOnline && player.isAvailable
                           ? () => challenge.selectPlayer(player.id)
                           : null,
                     );
@@ -151,7 +180,7 @@ class OnlinePlayersScreen extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        SizedBox(
+                        if (challenge.errorMessage == null) SizedBox(
                           width: 30,
                           height: 30,
                           child: CircularProgressIndicator(
@@ -161,7 +190,11 @@ class OnlinePlayersScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'Waiting for response',
+                          challenge.isLoadingQuestions
+                              ? 'Preparing challenge…'
+                              : challenge.errorMessage != null
+                                  ? 'Challenge unavailable'
+                                  : 'Waiting for response',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: colors.onSecondaryContainer,
@@ -169,8 +202,11 @@ class OnlinePlayersScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          'Waiting for ${challenge.selectedPlayer?.username} '
-                          'to accept your challenge.',
+                          challenge.errorMessage ??
+                              (challenge.isLoadingQuestions
+                                  ? 'Loading General Knowledge questions…'
+                                  : 'Waiting for ${challenge.selectedPlayer?.username} '
+                                      'to accept your challenge.'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: colors.onSecondaryContainer,
@@ -188,14 +224,18 @@ class OnlinePlayersScreen extends StatelessWidget {
                           children: [
                             Expanded(
                               child: FilledButton(
-                                onPressed: challenge.simulateAcceptance,
-                                child: const Text('Accept'),
+                                onPressed: challenge.isLoadingQuestions
+                                    ? null
+                                    : challenge.simulateAcceptance,
+                                child: Text(challenge.errorMessage == null ? 'Accept' : 'Retry'),
                               ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: OutlinedButton(
-                                onPressed: challenge.simulateRejection,
+                                onPressed: challenge.isLoadingQuestions
+                                    ? null
+                                    : challenge.simulateRejection,
                                 child: const Text('Decline'),
                               ),
                             ),
@@ -301,12 +341,12 @@ class OnlinePlayersScreen extends StatelessWidget {
                               SizedBox(height: 9),
                               _MatchInfoRow(
                                 icon: Icons.signal_cellular_alt_rounded,
-                                label: '3 Easy · 4 Medium · 3 Hard',
+                                label: 'General Knowledge · Medium',
                               ),
                               SizedBox(height: 9),
                               _MatchInfoRow(
                                 icon: Icons.timer_rounded,
-                                label: '10 seconds per question',
+                                label: '${ChallengeViewModel.secondsPerQuestion} seconds per question',
                               ),
                             ],
                           ),

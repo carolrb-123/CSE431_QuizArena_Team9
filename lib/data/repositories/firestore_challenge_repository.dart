@@ -1,7 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/errors/app_exceptions.dart';
 import '../../models/challenge_models.dart';
+import '../../models/game_models.dart';
 import 'challenge_repository.dart';
 import 'cloud_access.dart';
+import 'trivia_repository.dart';
 
 /// Helper class to compare scores/times. (Easy to Unit Test!)
 class ChallengeEvaluator {
@@ -30,26 +33,52 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   final CloudAccess _access;
 
-  FirestoreChallengeRepository(this._access, {FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+  final TriviaRepository _trivia;
+
+  FirestoreChallengeRepository(
+    this._access, {
+    required TriviaRepository triviaRepository,
+    FirebaseFirestore? firestore,
+  })  : _trivia = triviaRepository,
+        _firestore = firestore ?? FirebaseFirestore.instance;
 
   @override
   Future<List<OnlinePlayer>> getOnlinePlayers() async {
-    _access.requireAccount();
-    try {
-      final snapshot = await _firestore.collection('online_players').where('isAvailable', isEqualTo: true).get();
-      return snapshot.docs.map((doc) => _mapOnlinePlayer(doc.data(), doc.id)).toList();
-    } catch (e) {
-      print('Error getting online players: $e');
-      return [];
-    }
+    final uid = _access.requireAccount();
+    final snapshot = await _firestore
+        .collection('online_players')
+        .where('isAvailable', isEqualTo: true)
+        .get();
+    return snapshot.docs
+        .where((doc) => doc.id != uid && doc.data()['isOnline'] == true)
+        .map((doc) => _mapOnlinePlayer(doc.data(), doc.id))
+        .toList();
   }
 
   @override
   Future<List<ChallengeQuestion>> getQuestions({required int count}) async {
-    _access.requireAccount();
-    // In a full implementation, you'd fetch random questions from a pool here.
-    return [];
+    final uid = _access.requireAccount();
+    final categoryId = await _trivia.resolveCategoryId('General Knowledge');
+    _access.requireAccount(ownerId: uid);
+    final questions = await _trivia.getQuestions(
+      categoryId: categoryId,
+      difficulty: GameDifficulty.medium,
+      count: count,
+    );
+    if (questions.length != count) {
+      throw AppException('Could not load all $count questions. Please retry.');
+    }
+    return questions.map((q) {
+      final id = q.sourceQuestionId;
+      if (id == null || id.isEmpty) throw const DataFormatException();
+      return ChallengeQuestion(
+        id: id,
+        question: q.questionText,
+        options: q.options,
+        correctAnswer: q.correctAnswer,
+        difficulty: ChallengeDifficulty.values.byName(q.difficulty.name),
+      );
+    }).toList();
   }
 
   @override
@@ -138,7 +167,7 @@ class FirestoreChallengeRepository implements ChallengeRepository {
   };
 
   OnlinePlayer _mapOnlinePlayer(Map<String, dynamic> map, String docId) => OnlinePlayer(
-    id: map['id'] ?? docId,
+    id: docId.isNotEmpty ? docId : map['id'] ?? '',
     username: map['username'] ?? '',
     isOnline: map['isOnline'] ?? false,
     isAvailable: map['isAvailable'] ?? false,

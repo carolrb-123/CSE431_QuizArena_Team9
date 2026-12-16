@@ -11,6 +11,16 @@ class FirestoreProfileRepository implements ProfileRepository {
   FirestoreProfileRepository(this._access, {FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
 
+  Future<void> setPresence(String uid, String username, bool online) async {
+    _access.requireAccount(ownerId: uid);
+    await _firestore.collection('online_players').doc(uid).set({
+      'id': uid,
+      'username': username,
+      'isOnline': online,
+      'isAvailable': online,
+    }, SetOptions(merge: true));
+  }
+
   Future<void> createProfileIfMissing(Player player) async {
     _access.requireAccount(ownerId: player.id);
     final ref = _firestore.collection('players').doc(player.id);

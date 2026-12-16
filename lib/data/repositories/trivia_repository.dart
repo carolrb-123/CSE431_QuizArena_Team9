@@ -44,6 +44,18 @@ class TriviaRepository {
     }
   }
 
+  /// A challenge can be the first game played, before setup has cached categories.
+  Future<int> resolveCategoryId(String name) async {
+    final cached = await _local.getCategories();
+    for (final category in cached) {
+      if (category.name == name) return category.id;
+    }
+    for (final category in await getCategories()) {
+      if (category.name == name) return category.categoryId;
+    }
+    throw AppException('Could not find $name. Please try again.');
+  }
+
   Future<List<GameQuestion>> getQuestions({
     required int categoryId,
     required GameDifficulty difficulty,
