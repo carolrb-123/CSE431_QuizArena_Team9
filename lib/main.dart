@@ -64,9 +64,12 @@ Future<void> main() async {
 
   final preferences = await SharedPreferences.getInstance();
 
+  final firestore = FirebaseFirestore.instance;
+  final profileRepo = FirestoreProfileRepository(firestore: firestore);
+
   // Authentication.
   final auth = AuthViewModel(
-    AuthRepository(FirebaseAuth.instance),
+    AuthRepository(FirebaseAuth.instance, profileRepo.createProfileIfMissing),
   );
   auth.initialize();
 
@@ -83,9 +86,6 @@ Future<void> main() async {
     VoiceService(),
     settingsVm,
   );
-
-  // Firestore instance.
-  final firestore = FirebaseFirestore.instance;
 
   // Home and play history.
   final homeVm = HomeViewModel(
@@ -162,10 +162,6 @@ Future<void> main() async {
 
   // Real Firestore repositories.
   final packRepo = FirestorePackRepository(
-    firestore: firestore,
-  );
-
-  final profileRepo = FirestoreProfileRepository(
     firestore: firestore,
   );
 

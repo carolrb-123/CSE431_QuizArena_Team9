@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -27,11 +28,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _createAccount() async {
     if (!_formKey.currentState!.validate()) return;
-    await context.read<AuthViewModel>().createAccount(
-      _name.text.trim(),
-      _email.text.trim(),
-      _password.text,
-    );
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await context.read<AuthViewModel>().createAccount(
+        _name.text.trim(),
+        _email.text.trim(),
+        _password.text,
+      );
+    } on FirebaseException catch (error) {
+      if (error.plugin != 'cloud_firestore') rethrow;
+      if (!messenger.mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Account created, but your game profile could not be saved.'),
+        ),
+      );
+    }
   }
 
   @override

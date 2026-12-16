@@ -1,9 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../models/player.dart';
 
 class AuthRepository {
-  AuthRepository(this._firebaseAuth);
+  AuthRepository(this._firebaseAuth, this._createProfileIfMissing);
 
   final FirebaseAuth _firebaseAuth;
+  final Future<void> Function(Player) _createProfileIfMissing;
 
   User? get currentUser => _firebaseAuth.currentUser;
 
@@ -19,7 +21,16 @@ class AuthRepository {
       email: email,
       password: password,
     );
-    await credential.user?.updateDisplayName(name);
+    final user = credential.user!;
+    await user.updateDisplayName(name);
+    await _createProfileIfMissing(
+      Player(
+        id: user.uid,
+        firebaseUid: user.uid,
+        displayName: name,
+        createdAt: user.metadata.creationTime ?? DateTime.now().toUtc(),
+      ),
+    );
   }
 
   Future<void> sendPasswordReset(String email) {

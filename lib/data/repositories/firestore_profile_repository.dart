@@ -8,6 +8,16 @@ class FirestoreProfileRepository implements ProfileRepository {
   FirestoreProfileRepository({FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
 
+  Future<void> createProfileIfMissing(Player player) async {
+    final ref = _firestore.collection('players').doc(player.id);
+    await _firestore.runTransaction<void>((transaction) async {
+      final snapshot = await transaction.get(ref);
+      if (!snapshot.exists) {
+        transaction.set(ref, player.toMap());
+      }
+    });
+  }
+
   @override
   Future<Player?> getProfile(String userId) async {
     try {
