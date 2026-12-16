@@ -104,7 +104,7 @@ class FakeGameRepository implements GameRepository {
   ];
 
   @override
-  List<GameCategory> getCategories() {
+  Future<List<GameCategory>> getCategories() async {
     return [
       GameCategory(categoryId: 1, name: 'Science'),
       GameCategory(categoryId: 2, name: 'History'),
@@ -170,7 +170,10 @@ class FakeGameRepository implements GameRepository {
   }
 
   @override
-  Future<String> saveMatch(GameMatch match) async {
+  Future<String> saveMatch(
+  GameMatch match,
+  List<GamePlayer> players,
+)async {
     await Future.delayed(const Duration(milliseconds: 300));
 
     final matchId =

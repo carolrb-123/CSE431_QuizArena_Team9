@@ -4,7 +4,6 @@ import 'dart:math';
 import '../../core/errors/app_exceptions.dart';
 import '../../models/game_models.dart';
 import '../../models/trivia_category.dart';
-import '../../models/trivia_question.dart';
 import '../local/trivia_local_data_source.dart';
 import '../remote/trivia_api_service.dart';
 

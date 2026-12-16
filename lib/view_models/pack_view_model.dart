@@ -1,4 +1,6 @@
+
 import 'package:flutter/foundation.dart';
+
 import '../data/repositories/pack_repository.dart';
 import '../models/pack.dart';
 import '../models/question.dart';
@@ -24,14 +26,15 @@ class PackViewModel extends ChangeNotifier {
     try {
       _sharedPacks = await _packRepository.getSharedPacks();
     } catch (e) {
-      _errorMessage = 'Failed to fetch question packs: ${e.toString()}';
+      _errorMessage = 'Failed to fetch question packs: $e';
+      debugPrint(_errorMessage);
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  /// Validation logic required by Task 5 spec
+  /// Validates a question pack before creation.
   String? validatePack({
     required String title,
     required String description,
@@ -40,22 +43,29 @@ class PackViewModel extends ChangeNotifier {
     if (title.trim().isEmpty) {
       return 'Pack title cannot be empty.';
     }
+
     if (questions.length < 2) {
       return 'Pack must contain at least 2 questions.';
     }
+
     for (int i = 0; i < questions.length; i++) {
-      final q = questions[i];
-      if (q.text.trim().isEmpty) {
+      final question = questions[i];
+
+      if (question.text.trim().isEmpty) {
         return 'Question #${i + 1} text cannot be empty.';
       }
-      if (q.options.length < 2 || q.options.any((opt) => opt.trim().isEmpty)) {
+
+      if (question.options.length < 2 ||
+          question.options.any((option) => option.trim().isEmpty)) {
         return 'Question #${i + 1} must have at least 2 non-empty options.';
       }
-      if (!q.options.contains(q.correctAnswer)) {
+
+      if (!question.options.contains(question.correctAnswer)) {
         return 'Question #${i + 1} correct answer must match one of its options.';
       }
     }
-    return null; // Valid
+
+    return null;
   }
 
   Future<bool> createPack({
@@ -64,11 +74,20 @@ class PackViewModel extends ChangeNotifier {
     required String description,
     required List<Question> questions,
   }) async {
+    // Validate creator ID.
+    if (creatorId.trim().isEmpty) {
+      _errorMessage = 'You must be signed in to create a question pack.';
+      notifyListeners();
+      return false;
+    }
+
+    // Validate pack contents.
     final validationError = validatePack(
       title: title,
       description: description,
       questions: questions,
     );
+
     if (validationError != null) {
       _errorMessage = validationError;
       notifyListeners();
@@ -86,13 +105,25 @@ class PackViewModel extends ChangeNotifier {
         title: title.trim(),
         description: description.trim(),
         questions: questions,
-        syncStatus: 'pending',
+        syncStatus: 'synced',
       );
-      await _packRepository.createPack(newPack);
-      await fetchSharedPacks();
+
+      // FirestorePackRepository generates the actual document ID.
+      final createdPackId =
+          await _packRepository.createPack(newPack);
+
+      debugPrint('Created pack ID: $createdPackId');
+
+      // Refresh shared packs so the new pack appears immediately.
+      _sharedPacks = await _packRepository.getSharedPacks();
+
       return true;
-    } catch (e) {
-      _errorMessage = 'Failed to create pack: ${e.toString()}';
+    } catch (e, stackTrace) {
+      _errorMessage = 'Failed to create pack: $e';
+
+      debugPrint(_errorMessage);
+      debugPrintStack(stackTrace: stackTrace);
+
       return false;
     } finally {
       _isLoading = false;

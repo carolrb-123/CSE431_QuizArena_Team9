@@ -15,7 +15,36 @@ class GameViewModel extends ChangeNotifier {
   static const int pointsPerCorrectAnswer = 1;
   static const int maxQuestions = 10;
 
-  List<GameCategory> get categories => _gameRepository.getCategories();
+  // --------------------------------------------------
+  // CATEGORIES
+  // --------------------------------------------------
+
+  List<GameCategory> _categories = [];
+
+  List<GameCategory> get categories => _categories;
+
+  bool isLoadingCategories = false;
+  String? categoriesError;
+
+  Future<void> loadCategories() async {
+    isLoadingCategories = true;
+    categoriesError = null;
+    notifyListeners();
+
+    try {
+      _categories = await _gameRepository.getCategories();
+    } catch (error) {
+      categoriesError = error.toString();
+      debugPrint('Failed to load categories: $error');
+    } finally {
+      isLoadingCategories = false;
+      notifyListeners();
+    }
+  }
+
+  // --------------------------------------------------
+  // GAME STATE
+  // --------------------------------------------------
 
   GameStatus status = GameStatus.setup;
   GameMode mode = GameMode.solo;
@@ -56,11 +85,16 @@ class GameViewModel extends ChangeNotifier {
 
   bool get skipUsed => false;
 
+  // --------------------------------------------------
+  // GETTERS
+  // --------------------------------------------------
+
   GameQuestion? get currentQuestion {
     if (currentQuestionIndex < 0 ||
         currentQuestionIndex >= questions.length) {
       return null;
     }
+
     return questions[currentQuestionIndex];
   }
 
@@ -70,6 +104,7 @@ class GameViewModel extends ChangeNotifier {
         currentPlayerIndex >= players.length) {
       return null;
     }
+
     return players[currentPlayerIndex];
   }
 
@@ -99,9 +134,11 @@ class GameViewModel extends ChangeNotifier {
     categoryId = selectedCategoryId;
     difficulty = selectedDifficulty;
     isDailyGame = isDaily;
+
     questionCount = selectedQuestionCount.clamp(3, maxQuestions);
     this.selectedPackId = selectedPackId;
 
+    // Load questions from the real repository.
     final List<GameQuestion> loadedQuestions;
 
     if (selectedPackId != null) {
@@ -132,6 +169,7 @@ class GameViewModel extends ChangeNotifier {
 
     questions = loadedQuestions;
 
+    // Validate player names.
     final cleanedNames = playerNames
         .map((name) => name.trim())
         .where((name) => name.isNotEmpty)
@@ -148,6 +186,12 @@ class GameViewModel extends ChangeNotifier {
       if (cleanedNames.length < 2 || cleanedNames.length > 4) {
         throw StateError(
           'Pass & Play requires between two and four players.',
+        );
+      }
+
+      if (cleanedNames.toSet().length != cleanedNames.length) {
+        throw StateError(
+          'Each player must have a unique name.',
         );
       }
 
@@ -172,7 +216,7 @@ class GameViewModel extends ChangeNotifier {
 
     match = GameMatch(
       createdByPlayerId: createdByPlayerId,
-      categoryId: categoryId,
+      categoryId: selectedPackId == null ? categoryId : null,
       packId: selectedPackId,
       mode: mode,
       difficulty: difficulty,
@@ -263,6 +307,7 @@ class GameViewModel extends ChangeNotifier {
     }
 
     wrongIndexes.shuffle();
+
     hiddenOptionIndexes = wrongIndexes.take(2).toSet();
 
     notifyListeners();
@@ -365,16 +410,24 @@ class GameViewModel extends ChangeNotifier {
     final completedAnswers =
         List<MatchAnswer>.unmodifiable(answers);
 
+    final completedPlayers =
+        List<GamePlayer>.unmodifiable(players);
+
     _isSavingResult = true;
     notifyListeners();
 
     try {
-      final matchId = await _gameRepository.saveMatch(completedMatch);
+      final matchId = await _gameRepository.saveMatch(
+        completedMatch,
+        completedPlayers,
+      );
 
       await _gameRepository.saveAnswers(
         matchId,
         completedAnswers,
       );
+
+      debugPrint('Game result saved successfully: $matchId');
     } catch (error, stackTrace) {
       debugPrint('Failed to save game result: $error');
       debugPrintStack(stackTrace: stackTrace);

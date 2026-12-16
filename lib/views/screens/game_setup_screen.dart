@@ -28,6 +28,7 @@ class GameSetupScreen extends StatefulWidget {
 class _GameSetupScreenState extends State<GameSetupScreen> {
   late int categoryId;
   late int questionCount;
+
   GameDifficulty difficulty = GameDifficulty.easy;
 
   bool _useQuestionPack = false;
@@ -41,10 +42,15 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
   @override
   void initState() {
     super.initState();
+
     categoryId = widget.initialCategoryId;
     questionCount = widget.initialQuestionCount;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<PackViewModel>().fetchSharedPacks();
+      if (!mounted) return;
+
+      context.read<GameViewModel>().loadCategories();
+      context.read<PackViewModel>().fetchSharedPacks();
     });
   }
 
@@ -81,12 +87,22 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       return;
     }
 
+    if (!_useQuestionPack && game.categories.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No categories available. Please try again.'),
+        ),
+      );
+      return;
+    }
+
     final playerNames = _playerControllers
         .map((controller) => controller.text.trim())
         .where((name) => name.isNotEmpty)
         .toList();
 
-    if (isPassAndPlay && (playerNames.length < 2 || playerNames.length > 4)) {
+    if (isPassAndPlay &&
+        (playerNames.length < 2 || playerNames.length > 4)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Enter names for 2 to 4 players.'),
@@ -120,8 +136,69 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
     }
   }
 
+  Widget _buildCategorySelector(GameViewModel game) {
+    if (game.isLoadingCategories) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (game.categories.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            game.categoriesError ??
+                'No categories available. Check your internet connection.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.error,
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => game.loadCategories(),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry loading categories'),
+          ),
+        ],
+      );
+    }
+
+    final selectedCategoryExists =
+        game.categories.any((item) => item.categoryId == categoryId);
+
+    if (!selectedCategoryExists) {
+      categoryId = game.categories.first.categoryId;
+    }
+
+    return DropdownButtonFormField<int>(
+      value: categoryId,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        prefixIcon: Icon(Icons.category_outlined),
+      ),
+      items: game.categories.map((category) {
+        return DropdownMenuItem(
+          value: category.categoryId,
+          child: Text(category.name),
+        );
+      }).toList(),
+      onChanged: _isStartingGame
+          ? null
+          : (value) {
+              if (value != null) {
+                setState(() => categoryId = value);
+              }
+            },
+    );
+  }
+
   Widget _buildPackSelector(PackViewModel packViewModel) {
     final packs = packViewModel.sharedPacks;
+
     final matchingPacks =
         packs.where((pack) => pack.id == selectedPackId).toList();
     final selectedPack =
@@ -141,9 +218,21 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
     }
 
     if (packs.isEmpty) {
-      return Text(
-        packViewModel.errorMessage ?? 'No question packs available yet.',
-        style: Theme.of(context).textTheme.bodyMedium,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            packViewModel.errorMessage ??
+                'No shared question packs available yet.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => packViewModel.fetchSharedPacks(),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Refresh packs'),
+          ),
+        ],
       );
     }
 
@@ -151,7 +240,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<String>(
-          initialValue: selectedPackId,
+          value: selectedPackId,
           isExpanded: true,
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.library_books_outlined),
@@ -195,7 +284,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final game = context.read<GameViewModel>();
+    final game = context.watch<GameViewModel>();
     final packViewModel = context.watch<PackViewModel>();
     final colors = Theme.of(context).colorScheme;
 
@@ -207,6 +296,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
 
     final canStartWithPack = selectedPack != null &&
         selectedPack.questions.length >= questionCount;
+
+    final canStartWithCategory =
+        game.categories.isNotEmpty && !game.isLoadingCategories;
 
     return Scaffold(
       appBar: AppBar(
@@ -237,14 +329,17 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             selected: {_useQuestionPack},
             onSelectionChanged: _isStartingGame
                 ? null
-                : (selection) =>
-                    setState(() => _useQuestionPack = selection.first),
+                : (selection) {
+                    setState(() => _useQuestionPack = selection.first);
+                  },
           ),
 
           const SizedBox(height: 16),
 
           Text(
-            _useQuestionPack ? 'Choose a question pack' : 'Choose a category',
+            _useQuestionPack
+                ? 'Choose a question pack'
+                : 'Choose a category',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -252,23 +347,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           if (_useQuestionPack)
             _buildPackSelector(packViewModel)
           else
-            DropdownButtonFormField<int>(
-              initialValue: categoryId,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.category_outlined),
-              ),
-              items: game.categories.map((category) {
-                return DropdownMenuItem(
-                  value: category.categoryId,
-                  child: Text(category.name),
-                );
-              }).toList(),
-              onChanged: _isStartingGame
-                  ? null
-                  : (value) {
-                      if (value != null) setState(() => categoryId = value);
-                    },
-            ),
+            _buildCategorySelector(game),
 
           const SizedBox(height: 22),
 
@@ -356,7 +435,8 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
 
           FilledButton(
             onPressed: _isStartingGame ||
-                    (_useQuestionPack && !canStartWithPack)
+                    (_useQuestionPack && !canStartWithPack) ||
+                    (!_useQuestionPack && !canStartWithCategory)
                 ? null
                 : _startGame,
             child: _isStartingGame
