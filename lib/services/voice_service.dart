@@ -89,8 +89,8 @@ class VoiceService {
           onPartial?.call(_lastWords);
           if (result.finalResult) _finish();
         },
-        listenFor: const Duration(seconds: 10),
-        pauseFor: const Duration(seconds: 2),
+        listenFor: const Duration(seconds: 15),
+        pauseFor: const Duration(seconds: 3),
       );
     } catch (_) {
       _finish();

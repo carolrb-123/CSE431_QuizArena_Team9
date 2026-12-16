@@ -399,7 +399,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             child: ListTile(
               leading: Icon(Icons.timer_outlined, color: colors.primary),
               title: const Text('Time per question'),
-              trailing: const Text('10 seconds'),
+              trailing: const Text('35 seconds'),
             ),
           ),
 

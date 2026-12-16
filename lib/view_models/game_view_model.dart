@@ -11,7 +11,7 @@ class GameViewModel extends ChangeNotifier {
 
   GameViewModel(this._gameRepository);
 
-  static const int secondsPerQuestion = 10;
+  static const int secondsPerQuestion = 35;
   static const int pointsPerCorrectAnswer = 1;
   static const int maxQuestions = 10;
 
