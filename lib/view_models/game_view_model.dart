@@ -177,7 +177,8 @@ class GameViewModel extends ChangeNotifier {
 
     if (mode == GameMode.solo) {
       players = [
-        const GamePlayer(
+        GamePlayer(
+          playerId: createdByPlayerId,
           displayName: 'Player 1',
           turnOrder: 1,
         ),

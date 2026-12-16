@@ -50,22 +50,31 @@ class DatabaseHelper {
     }
   }
 
-  Future<void> insertPlayer({
-    required String playerId,
+  Future<String> getOrCreatePlayer({
+    required String? firebaseUid,
     required String nickname,
-    String? firebaseUid,
-  }) async {
-    final db = _database;
+  }) {
+    return database.transaction((txn) async {
+      final playerId = firebaseUid ?? 'guest';
+      final rows = await txn.query(
+        'players',
+        columns: ['player_id'],
+        where: firebaseUid == null
+            ? 'player_id = ? AND firebase_uid IS NULL'
+            : 'firebase_uid = ?',
+        whereArgs: [playerId],
+        limit: 1,
+      );
+      // Older accounts may have a local ID different from the Firebase UID.
+      if (rows.isNotEmpty) return rows.first['player_id'] as String;
 
-    if (db == null) {
-      throw StateError('Initialize the database before saving a player.');
-    }
-
-    await db.insert('players', {
-      'player_id': playerId,
-      'firebase_uid': firebaseUid,
-      'nickname': nickname,
-      'created_at': DateTime.now().toUtc().toIso8601String(),
+      await txn.insert('players', {
+        'player_id': playerId,
+        'firebase_uid': firebaseUid,
+        'nickname': nickname,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      return playerId;
     });
   }
 

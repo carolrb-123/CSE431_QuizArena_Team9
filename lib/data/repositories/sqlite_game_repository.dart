@@ -2,8 +2,6 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:firebase_auth/firebase_auth.dart';
-
 import '../../models/game_models.dart';
 import '../../models/pack.dart';
 import '../local/database_helper.dart';
@@ -16,16 +14,13 @@ class SqliteGameRepository implements GameRepository {
     required DatabaseHelper databaseHelper,
     required TriviaRepository triviaRepository,
     required PackRepository packRepository,
-    FirebaseAuth? auth,
   })  : _databaseHelper = databaseHelper,
         _triviaRepository = triviaRepository,
-        _packRepository = packRepository,
-        _auth = auth ?? FirebaseAuth.instance;
+        _packRepository = packRepository;
 
   final DatabaseHelper _databaseHelper;
   final TriviaRepository _triviaRepository;
   final PackRepository _packRepository;
-  final FirebaseAuth _auth;
 
   String _newId(String prefix) {
     final random = Random.secure();
@@ -131,57 +126,6 @@ class SqliteGameRepository implements GameRepository {
     }).toList();
   }
 
-  Future<String> _resolveLocalPlayer({
-    String? suppliedPlayerId,
-    required String fallbackNickname,
-  }) async {
-    final db = _databaseHelper.database;
-
-    final firebaseUser = _auth.currentUser;
-    final firebaseUid = suppliedPlayerId ??
-        (suppliedPlayerId == null ? firebaseUser?.uid : null);
-
-    if (suppliedPlayerId != null) {
-      final byLocalId = await db.query(
-        'players',
-        where: 'player_id = ?',
-        whereArgs: [suppliedPlayerId],
-        limit: 1,
-      );
-
-      if (byLocalId.isNotEmpty) {
-        return suppliedPlayerId;
-      }
-    }
-
-    if (firebaseUid != null) {
-      final existing = await db.query(
-        'players',
-        where: 'firebase_uid = ?',
-        whereArgs: [firebaseUid],
-        limit: 1,
-      );
-
-      if (existing.isNotEmpty) {
-        return existing.first['player_id'] as String;
-      }
-    }
-
-    final localPlayerId = _newId('player');
-    final nickname = firebaseUser?.displayName?.trim().isNotEmpty == true
-        ? firebaseUser!.displayName!.trim()
-        : fallbackNickname;
-
-    await db.insert('players', {
-      'player_id': localPlayerId,
-      'firebase_uid': firebaseUid,
-      'nickname': nickname,
-      'created_at': DateTime.now().toUtc().toIso8601String(),
-    });
-
-    return localPlayerId;
-  }
-
   @override
   Future<String> saveMatch(
     GameMatch match,
@@ -194,10 +138,8 @@ class SqliteGameRepository implements GameRepository {
     final db = _databaseHelper.database;
     final matchId = match.matchId ?? _newId('match');
 
-    final creatorId = await _resolveLocalPlayer(
-      suppliedPlayerId: match.createdByPlayerId,
-      fallbackNickname: 'Guest',
-    );
+    final creatorId = match.createdByPlayerId;
+    if (creatorId == null) throw StateError('Missing local match creator.');
 
     await db.transaction((txn) async {
       await txn.insert('matches', {
@@ -224,25 +166,10 @@ class SqliteGameRepository implements GameRepository {
       });
 
       for (final player in players) {
-        String? localPlayerId;
-
-        if (player.playerId != null) {
-          final existing = await txn.query(
-            'players',
-            where: 'player_id = ? OR firebase_uid = ?',
-            whereArgs: [player.playerId, player.playerId],
-            limit: 1,
-          );
-
-          if (existing.isNotEmpty) {
-            localPlayerId = existing.first['player_id'] as String;
-          }
-        }
-
         await txn.insert('match_players', {
           'match_player_id': _newId('match_player'),
           'match_id': matchId,
-          'player_id': localPlayerId,
+          'player_id': player.playerId,
           'display_name': player.displayName.trim(),
           'turn_order': player.turnOrder,
           'score': player.score,

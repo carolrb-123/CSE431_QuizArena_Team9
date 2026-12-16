@@ -33,7 +33,8 @@ class AppRouter {
         '/register',
         '/forgot-password',
       }.contains(location);
-      final isSignedIn = auth.user != null || auth.isGuest;
+      final isSignedIn = auth.localPlayerId != null &&
+          (auth.user != null || auth.isGuest);
 
       if (!auth.isReady) return location == '/splash' ? null : '/splash';
       if (!isSignedIn) return isAuthPage ? null : '/login';

@@ -70,6 +70,7 @@ Future<void> main() async {
   // Authentication.
   final auth = AuthViewModel(
     AuthRepository(FirebaseAuth.instance, profileRepo.createProfileIfMissing),
+    databaseHelper.getOrCreatePlayer,
   );
   auth.initialize();
 
@@ -100,53 +101,6 @@ Future<void> main() async {
     notificationVm,
   );
 
-  // Resolve the current Firebase user to a real local SQLite player.
-  final firebaseUser = FirebaseAuth.instance.currentUser;
-  final firebaseUid = firebaseUser?.uid;
-
-  String localPlayerId;
-
-  if (firebaseUid != null) {
-    final existingPlayer = await databaseHelper.database.query(
-      'players',
-      where: 'firebase_uid = ?',
-      whereArgs: [firebaseUid],
-      limit: 1,
-    );
-
-    if (existingPlayer.isNotEmpty) {
-      localPlayerId = existingPlayer.first['player_id'] as String;
-    } else {
-      localPlayerId = firebaseUid;
-
-      await databaseHelper.insertPlayer(
-        playerId: localPlayerId,
-        nickname: firebaseUser?.displayName?.trim().isNotEmpty == true
-    ? firebaseUser!.displayName!.trim()
-    : 'Player',
-        firebaseUid: firebaseUid,
-      );
-    }
-  } else {
-    const guestId = 'guest';
-
-    final existingGuest = await databaseHelper.database.query(
-      'players',
-      where: 'player_id = ?',
-      whereArgs: [guestId],
-      limit: 1,
-    );
-
-    if (existingGuest.isEmpty) {
-      await databaseHelper.insertPlayer(
-        playerId: guestId,
-        nickname: 'Guest',
-      );
-    }
-
-    localPlayerId = guestId;
-  }
-
   // Trivia API and SQLite cache.
   final dio = createTriviaDio(
     ApiConfig.fromEnvironment(),
@@ -157,7 +111,7 @@ Future<void> main() async {
     local: SqliteTriviaLocalDataSource(
       () async => databaseHelper.database,
     ),
-    currentPlayerId: () => localPlayerId,
+    currentPlayerId: () => auth.requireLocalPlayerId(),
   );
 
   // Real Firestore repositories.
@@ -177,7 +131,6 @@ Future<void> main() async {
     databaseHelper: databaseHelper,
     triviaRepository: triviaRepo,
     packRepository: packRepo,
-    auth: FirebaseAuth.instance,
   );
 
   // Application providers.

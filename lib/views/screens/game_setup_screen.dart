@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/game_models.dart';
+import '../../view_models/auth_view_model.dart';
 import '../../view_models/game_view_model.dart';
 import '../../view_models/pack_view_model.dart';
 
@@ -115,6 +116,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
 
     try {
       await game.startGame(
+        createdByPlayerId: context.read<AuthViewModel>().requireLocalPlayerId(),
         selectedMode: widget.mode,
         selectedCategoryId: categoryId,
         selectedDifficulty: difficulty,

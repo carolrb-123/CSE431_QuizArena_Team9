@@ -49,6 +49,7 @@ class TriviaRepository {
     required GameDifficulty difficulty,
     required int count,
   }) async {
+    final playerId = _playerId();
     try {
       final fetched = await _api.fetchQuestions(
         amount: count,
@@ -56,11 +57,11 @@ class TriviaRepository {
         difficulty: difficulty,
       );
       await _local.saveQuestions(fetched);
-      await _local.recordUsage(playerId: _playerId(), questions: fetched);
+      await _local.recordUsage(playerId: playerId, questions: fetched);
       return fetched.map((q) => q.toGameQuestion(_random)).toList();
     } on AppException catch (error) {
       final cached = await _local.pickAndMarkUsed(
-        playerId: _playerId(),
+        playerId: playerId,
         categoryId: categoryId,
         difficulty: difficulty,
         count: count,
