@@ -25,7 +25,13 @@ class MockAuthRepository implements AuthRepository {
 void main() {
   testWidgets('QuestionPacksScreen renders correctly and shows Create FAB', (WidgetTester tester) async {
     final fakePackViewModel = PackViewModel(FakePackRepository());
-    final fakeAuth = AuthViewModel(MockAuthRepository());
+    final fakeAuth = AuthViewModel(
+  MockAuthRepository(),
+  ({
+    required String? firebaseUid,
+    required String nickname,
+  }) async => 'test-player-id',
+);
 
     await tester.pumpWidget(
       MultiProvider(

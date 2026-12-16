@@ -25,7 +25,13 @@ class MockAuthRepository implements AuthRepository {
 void main() {
   testWidgets('ProfileScreen shows loading indicator when fetching profile', (WidgetTester tester) async {
     // 1. Setup the ViewModels using our Mock
-    final fakeAuth = AuthViewModel(MockAuthRepository());
+    final fakeAuth = AuthViewModel(
+  MockAuthRepository(),
+  ({
+    required String? firebaseUid,
+    required String nickname,
+  }) async => 'test-player-id',
+);
     final fakeProfile = ProfileViewModel(FakeProfileRepository());
 
     // 2. Build the widget tree

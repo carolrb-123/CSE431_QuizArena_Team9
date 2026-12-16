@@ -113,6 +113,10 @@ class FakeGameRepository implements GameRepository {
   }
 
   @override
+Future<void> syncPendingScores() async {
+  // No score uploads are needed in the fake repository.
+} 
+  @override
   Future<List<GameQuestion>> getQuestions({
     required int categoryId,
     required GameDifficulty difficulty,
