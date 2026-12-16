@@ -8,39 +8,47 @@ import '../../view_models/game_view_model.dart';
 import '../../view_models/pack_view_model.dart';
 
 class GameSetupScreen extends StatefulWidget {
-  const GameSetupScreen({super.key, required this.mode});
+  const GameSetupScreen({
+    super.key,
+    required this.mode,
+    this.isDaily = false,
+    this.initialCategoryId = 1,
+    this.initialQuestionCount = 10,
+  });
 
   final GameMode mode;
+  final bool isDaily;
+  final int initialCategoryId;
+  final int initialQuestionCount;
 
   @override
   State<GameSetupScreen> createState() => _GameSetupScreenState();
 }
 
 class _GameSetupScreenState extends State<GameSetupScreen> {
-  int categoryId = 1;
-  int questionCount = 10;
+  late int categoryId;
+  late int questionCount;
   GameDifficulty difficulty = GameDifficulty.easy;
 
   bool _useQuestionPack = false;
   bool _isStartingGame = false;
-  bool _hasRequestedPacks = false;
 
   String? selectedPackId;
 
   final List<TextEditingController> _playerControllers =
       List.generate(4, (_) => TextEditingController());
 
-  bool get isPassAndPlay => widget.mode == GameMode.passAndPlay;
-
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-
-    if (!_hasRequestedPacks) {
-      _hasRequestedPacks = true;
-      context.read<PackViewModel>().fetchSharedPacks();
-    }
+  void initState() {
+    super.initState();
+    categoryId = widget.initialCategoryId;
+    questionCount = widget.initialQuestionCount;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<PackViewModel>().fetchSharedPacks();
+    });
   }
+
+  bool get isPassAndPlay => widget.mode == GameMode.passAndPlay;
 
   @override
   void dispose() {
@@ -96,6 +104,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
         selectedDifficulty: difficulty,
         selectedQuestionCount: questionCount,
         playerNames: playerNames,
+        isDaily: widget.isDaily,
         selectedPackId: _useQuestionPack ? selectedPackId : null,
       );
 

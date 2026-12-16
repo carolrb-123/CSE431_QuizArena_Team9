@@ -20,6 +20,7 @@ class GameViewModel extends ChangeNotifier {
   GameStatus status = GameStatus.setup;
   GameMode mode = GameMode.solo;
   GameDifficulty difficulty = GameDifficulty.easy;
+  bool isDailyGame = false;
 
   int categoryId = 1;
   int questionCount = 10;
@@ -85,6 +86,7 @@ class GameViewModel extends ChangeNotifier {
     required GameDifficulty selectedDifficulty,
     required int selectedQuestionCount,
     required List<String> playerNames,
+    bool isDaily = false,
     String? selectedPackId,
     String? createdByPlayerId,
   }) async {
@@ -96,6 +98,7 @@ class GameViewModel extends ChangeNotifier {
     mode = selectedMode;
     categoryId = selectedCategoryId;
     difficulty = selectedDifficulty;
+    isDailyGame = isDaily;
     questionCount = selectedQuestionCount.clamp(3, maxQuestions);
     this.selectedPackId = selectedPackId;
 
@@ -390,6 +393,7 @@ class GameViewModel extends ChangeNotifier {
 
     status = GameStatus.setup;
     match = null;
+    isDailyGame = false;
 
     questions = [];
     players = [];

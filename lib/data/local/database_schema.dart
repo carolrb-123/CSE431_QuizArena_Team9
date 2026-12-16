@@ -140,6 +140,15 @@ CREATE TABLE api_cache (
 );
 ''';
 
+const createHomePlayDaysTable = '''
+CREATE TABLE home_play_days (
+  player_id TEXT NOT NULL,
+  played_on TEXT NOT NULL,
+  daily_completed INTEGER NOT NULL DEFAULT 0 CHECK (daily_completed IN (0, 1)),
+  PRIMARY KEY (player_id, played_on)
+);
+''';
+
 // Version 2 adds these to the existing version 1 players table.
 const additionalTableStatements = [
   createCategoriesTable,

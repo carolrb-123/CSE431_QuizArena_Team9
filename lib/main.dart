@@ -1,6 +1,15 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:project/data/local/play_history_source.dart';
+import 'package:project/data/repositories/firestore_play_history_repository.dart';
+import 'package:project/data/repositories/home_repository.dart';
+import 'package:project/services/notification_service.dart';
+import 'package:project/services/voice_service.dart';
+import 'package:project/view_models/home_view_model.dart';
+import 'package:project/view_models/notification_view_model.dart';
+import 'package:project/view_models/voice_view_model.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common/sqflite.dart';
@@ -49,6 +58,22 @@ Future<void> main() async {
   final auth = AuthViewModel(AuthRepository(FirebaseAuth.instance));
   auth.initialize();
 
+  final settingsVm = SettingsViewModel(preferences)..load();
+  final notificationVm = NotificationViewModel(NotificationService(), settingsVm);
+  final voiceVm = VoiceViewModel(VoiceService(), settingsVm);
+  final homeVm = HomeViewModel(
+    HomeRepositoryImpl(
+      SqlitePlayHistorySource(
+        () async => databaseHelper.database,
+      ),
+      cloudHistory: FirestorePlayHistoryRepository(
+        firestore: FirebaseFirestore.instance,
+      ),
+    ),
+    notificationVm,
+  );
+
+
   final dio = createTriviaDio(ApiConfig.fromEnvironment());
   final triviaRepo = TriviaRepository(
     api: TriviaApiService(dio),
@@ -70,9 +95,10 @@ Future<void> main() async {
         ChangeNotifierProvider.value(
           value: auth,
         ),
-        ChangeNotifierProvider(
-          create: (_) => SettingsViewModel(preferences)..load(),
-        ),
+        ChangeNotifierProvider.value(value: settingsVm),
+        ChangeNotifierProvider.value(value: voiceVm),
+        ChangeNotifierProvider.value(value: notificationVm),
+        ChangeNotifierProvider.value(value: homeVm),
         ChangeNotifierProvider(
           create: (_) => GameViewModel(fakeGameRepo),
         ),
@@ -95,5 +121,7 @@ Future<void> main() async {
     ),
   );
 
-
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(notificationVm.init());
+  });
 }

@@ -1,30 +1,51 @@
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/home_data.dart';
 import '../../view_models/auth_view_model.dart';
+import '../../view_models/home_view_model.dart';
+import '../../view_models/notification_view_model.dart';
+import '../widgets/voice_mic_button.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    const data = HomeData(
-      category: 'Science & Nature',
-      questionCount: 10,
-      bonusPoints: 50,
-      currentStreak: 4,
-      bestStreak: 9,
-      last7Days: [true, true, false, true, false, true, true],
-    );
+  State<HomeScreen> createState() => _HomeScreenState();
+}
 
-    const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+class _HomeScreenState extends State<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      // App was opened by tapping a notification: go to its screen.
+      final route = context.read<NotificationViewModel>().takePendingRoute();
+      if (route != null) context.push(route);
+    });
+  }
+
+  // One place that decides the player id (Firebase uid, or 'guest').
+  String get _playerId => context.read<AuthViewModel>().user?.uid ?? 'guest';
+
+  Future<void> _load() => context.read<HomeViewModel>().load(_playerId);
+
+  /// Opens a screen, then refreshes Home when the player comes back.
+  Future<void> _open(String route) async {
+    await context.push(route);
+    if (mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final home = context.watch<HomeViewModel>();
     final auth = context.watch<AuthViewModel>();
     final user = auth.user;
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final data = home.data;
 
     // Game mode card with improved spacing and title wrapping.
     Widget modeCard(
@@ -50,19 +71,11 @@ class HomeScreen extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Keep the original icon size, but move it slightly upward.
                 Transform.translate(
                   offset: const Offset(0, -4),
-                  child: Icon(
-                    icon,
-                    size: 23,
-                    color: foreground,
-                  ),
+                  child: Icon(icon, size: 23, color: foreground),
                 ),
-
-                // Reduced spacing between the icon and title.
                 const SizedBox(height: 3),
-
                 Text(
                   title,
                   style: text.titleMedium?.copyWith(
@@ -73,9 +86,7 @@ class HomeScreen extends StatelessWidget {
                   maxLines: isQuestionPacks ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-
                 const SizedBox(height: 2),
-
                 Text(
                   subtitle,
                   style: text.bodySmall?.copyWith(
@@ -93,10 +104,223 @@ class HomeScreen extends StatelessWidget {
       );
     }
 
+    Widget dailyCard(HomeData d) => Card(
+          color: colors.primaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.today_rounded, color: colors.primary),
+                    const SizedBox(width: 8),
+                    Text(
+                      'DAILY CHALLENGE',
+                      style: text.labelLarge?.copyWith(
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
+                    const Spacer(),
+                    VoiceReadButton(text: HomeViewModel.challengeSpeech(d)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  d.category,
+                  style: text.headlineSmall?.copyWith(
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${d.questionCount} questions · ${d.bonusPoints} bonus points',
+                  style: TextStyle(color: colors.onPrimaryContainer),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  // Game Setup (Person 3) reads these query parameters.
+                  onPressed: d.completedToday
+                      ? null
+                      : () => _open(
+                            '/game-setup/solo?daily=true'
+                            '&category=${d.categoryId}&count=${d.questionCount}',
+                          ),
+                  icon: Icon(d.completedToday
+                      ? Icons.check_circle_rounded
+                      : Icons.play_arrow_rounded),
+                  label: Text(d.completedToday
+                      ? 'Completed today'
+                      : 'Play daily challenge'),
+                ),
+              ],
+            ),
+          ),
+        );
+
+    Widget streakCard(HomeData d) {
+      final labels = HomeData.dayLabels(DateTime.now());
+      return Card(
+        color: colors.tertiaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.local_fire_department_rounded,
+                    size: 34,
+                    color: colors.onTertiaryContainer,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${d.currentStreak}-day streak',
+                          style: text.titleLarge?.copyWith(
+                            color: colors.onTertiaryContainer,
+                          ),
+                        ),
+                        Text(
+                          'Best: ${d.bestStreak} days',
+                          style: TextStyle(color: colors.onTertiaryContainer),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < d.last7Days.length; i++)
+                    Column(
+                      children: [
+                        Text(
+                          labels[i],
+                          style: TextStyle(color: colors.onTertiaryContainer),
+                        ),
+                        const SizedBox(height: 6),
+                        CircleAvatar(
+                          radius: 14,
+                          backgroundColor: d.last7Days[i]
+                              ? colors.tertiary
+                              : colors.surface,
+                          child: d.last7Days[i]
+                              ? Icon(Icons.check_rounded,
+                                  size: 18, color: colors.onTertiary)
+                              : null,
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget body;
+    if (data == null) {
+      body = Center(
+        child: home.error != null
+            ? Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(home.error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton(onPressed: _load, child: const Text('Retry')),
+                  ],
+                ),
+              )
+            : const CircularProgressIndicator(),
+      );
+    } else {
+      body = RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(20),
+          children: [
+            Text(
+              'Welcome, ${user?.displayName ?? (auth.isGuest ? 'Guest' : 'Player')}',
+              style: text.headlineMedium,
+            ),
+            const SizedBox(height: 20),
+            dailyCard(data),
+            const SizedBox(height: 16),
+            streakCard(data),
+            const SizedBox(height: 24),
+            Text('Choose a game mode', style: text.titleLarge),
+            const SizedBox(height: 12),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: 4,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisExtent: 125,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+              ),
+              itemBuilder: (context, index) {
+                switch (index) {
+                  case 0:
+                    return modeCard(
+                      'Solo',
+                      'Beat the clock',
+                      Icons.person_rounded,
+                      colors.primaryContainer,
+                      colors.onPrimaryContainer,
+                      onTap: () => _open('/game-setup/solo'),
+                    );
+                  case 1:
+                    return modeCard(
+                      'Pass & play',
+                      'Share one device',
+                      Icons.groups_rounded,
+                      colors.secondaryContainer,
+                      colors.onSecondaryContainer,
+                      onTap: () => _open('/game-setup/pass-and-play'),
+                    );
+                  case 2:
+                    return modeCard(
+                      'Challenge',
+                      'Play with a friend',
+                      Icons.bolt_rounded,
+                      colors.tertiaryContainer,
+                      colors.onTertiaryContainer,
+                      onTap: () => _open('/challenge'),
+                    );
+                  default:
+                    return modeCard(
+                      'Question packs',
+                      'Pick a topic',
+                      Icons.extension_rounded,
+                      colors.surfaceContainerHigh,
+                      colors.onSurface,
+                      onTap: () => _open('/packs'),
+                    );
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quiz Arena'),
         actions: [
+          const VoiceMicButton(),
           IconButton(
             tooltip: 'Leaderboards',
             onPressed: () => context.push('/leaderboards'),
@@ -114,228 +338,7 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          // Welcome message
-          Text(
-            'Welcome, ${user?.displayName ?? (auth.isGuest ? 'Guest' : 'Player')}',
-            style: text.headlineMedium,
-          ),
-
-          const SizedBox(height: 20),
-
-          // Daily challenge card
-          Card(
-            color: colors.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.today_rounded,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'DAILY CHALLENGE',
-                        style: text.labelLarge?.copyWith(
-                          color: colors.onPrimaryContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  Text(
-                    data.category,
-                    style: text.headlineSmall?.copyWith(
-                      color: colors.onPrimaryContainer,
-                    ),
-                  ),
-
-                  const SizedBox(height: 6),
-
-                  Text(
-                    '${data.questionCount} questions · '
-                    '${data.bonusPoints} bonus points',
-                    style: TextStyle(
-                      color: colors.onPrimaryContainer,
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  FilledButton.icon(
-                    // Daily challenge is outside the current gameplay scope.
-                    onPressed: () {},
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('Play daily challenge'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // Streak card
-          Card(
-            color: colors.tertiaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.local_fire_department_rounded,
-                        size: 34,
-                        color: colors.onTertiaryContainer,
-                      ),
-                      const SizedBox(width: 12),
-
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${data.currentStreak}-day streak',
-                              style: text.titleLarge?.copyWith(
-                                color: colors.onTertiaryContainer,
-                              ),
-                            ),
-                            Text(
-                              'Best: ${data.bestStreak} days',
-                              style: TextStyle(
-                                color: colors.onTertiaryContainer,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (var i = 0; i < data.last7Days.length; i++)
-                        Column(
-                          children: [
-                            Text(
-                              weekdays[i],
-                              style: TextStyle(
-                                color: colors.onTertiaryContainer,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            CircleAvatar(
-                              radius: 14,
-                              backgroundColor: data.last7Days[i]
-                                  ? colors.tertiary
-                                  : colors.surface,
-                              child: data.last7Days[i]
-                                  ? Icon(
-                                Icons.check_rounded,
-                                size: 18,
-                                color: colors.onTertiary,
-                              )
-                                  : null,
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Game mode heading
-          Text(
-            'Choose a game mode',
-            style: text.titleLarge,
-          ),
-
-          const SizedBox(height: 12),
-
-          // Game mode cards
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: 4,
-            gridDelegate:
-                const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisExtent: 125,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-            ),
-            itemBuilder: (context, index) {
-              switch (index) {
-                case 0:
-                  // Solo mode
-                  return modeCard(
-                    'Solo',
-                    'Beat the clock',
-                    Icons.person_rounded,
-                    colors.primaryContainer,
-                    colors.onPrimaryContainer,
-                    onTap: () {
-                      context.push('/game-setup/solo');
-                    },
-                  );
-
-                case 1:
-                  // Pass and Play mode
-                  return modeCard(
-                    'Pass & play',
-                    'Share one device',
-                    Icons.groups_rounded,
-                    colors.secondaryContainer,
-                    colors.onSecondaryContainer,
-                    onTap: () {
-                      context.push('/game-setup/pass-and-play');
-                    },
-                  );
-
-                case 2:
-                  // Challenge mode
-                  return modeCard(
-                    'Challenge',
-                    'Play with a friend',
-                    Icons.bolt_rounded,
-                    colors.tertiaryContainer,
-                    colors.onTertiaryContainer,
-                    onTap: () {
-                      context.push('/challenge');
-                    },
-                  );
-
-                default:
-                  // Question packs
-                  return modeCard(
-                    'Question packs',
-                    'Pick a topic',
-                    Icons.extension_rounded,
-                    colors.surfaceContainerHigh,
-                    colors.onSurface,
-                    onTap: () => context.push('/packs'),
-                  );
-              }
-            },
-          ),
-        ],
-      ),
+      body: body,
     );
   }
 }
