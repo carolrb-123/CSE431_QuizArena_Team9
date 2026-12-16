@@ -3,10 +3,37 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../view_models/game_view_model.dart';
+import '../../view_models/home_view_model.dart';
 import '../../models/game_models.dart';
 
-class GameResultsScreen extends StatelessWidget {
+class GameResultsScreen extends StatefulWidget {
   const GameResultsScreen({super.key});
+
+  @override
+  State<GameResultsScreen> createState() => _GameResultsScreenState();
+}
+
+class _GameResultsScreenState extends State<GameResultsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final game = context.read<GameViewModel>();
+      if (game.status != GameStatus.finished) return;
+
+      try {
+        await context
+            .read<HomeViewModel>()
+            .onMatchFinished(isDaily: game.isDailyGame);
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update play history: $error')),
+        );
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -77,6 +77,13 @@ class AppRouter {
               mode: state.pathParameters['mode'] == 'pass-and-play'
                   ? GameMode.passAndPlay
                   : GameMode.solo,
+              isDaily: state.uri.queryParameters['daily'] == 'true',
+              initialCategoryId:
+                  int.tryParse(state.uri.queryParameters['category'] ?? '') ??
+                      1,
+              initialQuestionCount:
+                  int.tryParse(state.uri.queryParameters['count'] ?? '') ??
+                      10,
             ),
           ),
           GoRoute(
