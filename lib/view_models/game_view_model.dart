@@ -4,6 +4,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/game_models.dart';
+import '../models/home_data.dart';
+import '../core/utils/daily_challenge_picker.dart';
 import '../data/repositories/game_repository.dart';
 
 class GameViewModel extends ChangeNotifier {
@@ -47,7 +49,7 @@ class GameViewModel extends ChangeNotifier {
   GameDifficulty difficulty = GameDifficulty.easy;
   bool isDailyGame = false;
 
-  int categoryId = 1;
+  int? categoryId;
   int questionCount = 10;
   String? selectedPackId;
 
@@ -114,14 +116,25 @@ class GameViewModel extends ChangeNotifier {
 
   Future<void> startGame({
     required GameMode selectedMode,
-    required int selectedCategoryId,
+    required int? selectedCategoryId,
     required GameDifficulty selectedDifficulty,
     required int selectedQuestionCount,
     required List<String> playerNames,
     required String createdByPlayerId,
-    bool isDaily = false,
+    HomeData? daily,
     String? selectedPackId,
   }) async {
+    if (daily != null) {
+      if (daily.completedToday || daily.category == null ||
+          daily.dayKey != DailyChallengePicker.dayKey(DateTime.now())) {
+        throw StateError('Refresh today’s challenge before starting.');
+      }
+      selectedMode = GameMode.solo;
+      selectedCategoryId = daily.category!.categoryId;
+      selectedDifficulty = DailyChallengePicker.difficulty;
+      selectedQuestionCount = DailyChallengePicker.questionCount;
+      selectedPackId = null;
+    }
     _timer?.cancel();
 
     status = GameStatus.setup;
@@ -130,7 +143,7 @@ class GameViewModel extends ChangeNotifier {
     mode = selectedMode;
     categoryId = selectedCategoryId;
     difficulty = selectedDifficulty;
-    isDailyGame = isDaily;
+    isDailyGame = daily != null;
 
     questionCount = selectedQuestionCount.clamp(
       selectedPackId == null ? 3 : 2,
@@ -159,8 +172,9 @@ class GameViewModel extends ChangeNotifier {
 
       loadedQuestions = packQuestions.take(questionCount).toList();
     } else {
+      if (selectedCategoryId == null) throw StateError('Choose a category.');
       loadedQuestions = await _gameRepository.getQuestions(
-        categoryId: categoryId,
+        categoryId: selectedCategoryId,
         difficulty: difficulty,
         count: questionCount,
       );

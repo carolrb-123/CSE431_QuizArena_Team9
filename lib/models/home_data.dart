@@ -1,22 +1,18 @@
+import 'game_models.dart';
+
 /// Everything the Home screen shows, computed from the player's history.
 class HomeData {
   const HomeData({
     required this.category,
-    required this.questionCount,
-    required this.bonusPoints,
+    required this.dayKey,
     required this.currentStreak,
     required this.bestStreak,
     required this.last7Days,
-    this.categoryId = 9,
     this.completedToday = false,
   });
 
-  final String category;
-
-  /// Open Trivia DB category id, so Game Setup can preselect today's category.
-  final int categoryId;
-  final int questionCount;
-  final int bonusPoints;
+  final GameCategory? category;
+  final int dayKey;
   final int currentStreak;
   final int bestStreak;
 

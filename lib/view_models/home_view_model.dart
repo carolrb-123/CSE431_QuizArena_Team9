@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/repositories/home_repository.dart';
 import '../models/home_data.dart';
+import '../core/utils/daily_challenge_picker.dart';
 import 'notification_view_model.dart';
 
 /// State for the Home screen: daily challenge + streak from real play history.
@@ -51,8 +52,11 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   /// Text read aloud by the "read aloud" button on the daily challenge card.
-  static String challengeSpeech(HomeData d) => d.completedToday
-      ? 'You finished today\'s ${d.category} challenge. Come back tomorrow.'
-      : 'Today\'s challenge is ${d.category}. '
-          '${d.questionCount} questions and ${d.bonusPoints} bonus points.';
+  static String challengeSpeech(HomeData d) {
+    if (d.completedToday) return 'Daily challenge complete. Come back tomorrow.';
+    if (d.category == null) return 'Connect to load today’s challenge.';
+    return 'Today’s challenge is ${d.category!.name}. '
+        '${DailyChallengePicker.questionCount} questions, '
+        '${DailyChallengePicker.difficulty.name} difficulty.';
+  }
 }

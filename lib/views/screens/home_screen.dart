@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/home_data.dart';
+import '../../core/utils/daily_challenge_picker.dart';
 import '../../view_models/auth_view_model.dart';
 import '../../view_models/home_view_model.dart';
 import '../../view_models/pack_view_model.dart';
@@ -131,31 +132,30 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  d.category,
+                  d.category?.name ?? 'Category unavailable',
                   style: text.headlineSmall?.copyWith(
                     color: colors.onPrimaryContainer,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${d.questionCount} questions · ${d.bonusPoints} bonus points',
+                  d.category == null
+                      ? 'Connect to load today’s category.'
+                      : '${DailyChallengePicker.questionCount} questions · '
+                          '${DailyChallengePicker.difficulty.name} difficulty',
                   style: TextStyle(color: colors.onPrimaryContainer),
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  // Game Setup (Person 3) reads these query parameters.
                   onPressed: d.completedToday
                       ? null
-                      : () => _open(
-                            '/game-setup/solo?daily=true'
-                            '&category=${d.categoryId}&count=${d.questionCount}',
-                          ),
+                      : d.category == null ? _load : () => _open('/game-setup/solo?daily=true'),
                   icon: Icon(d.completedToday
                       ? Icons.check_circle_rounded
                       : Icons.play_arrow_rounded),
                   label: Text(d.completedToday
                       ? 'Completed today'
-                      : 'Play daily challenge'),
+                      : d.category == null ? 'Retry' : 'Play daily challenge'),
                 ),
               ],
             ),

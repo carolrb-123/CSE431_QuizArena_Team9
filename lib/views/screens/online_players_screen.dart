@@ -204,7 +204,7 @@ class _OnlinePlayersScreenState extends State<OnlinePlayersScreen> {
                         Text(
                           challenge.errorMessage ??
                               (challenge.isLoadingQuestions
-                                  ? 'Loading General Knowledge questions…'
+                                  ? 'Loading challenge questions…'
                                   : 'Waiting for ${challenge.selectedPlayer?.username} '
                                       'to accept your challenge.'),
                           textAlign: TextAlign.center,
@@ -333,18 +333,19 @@ class _OnlinePlayersScreenState extends State<OnlinePlayersScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Column(
-                            children: const [
+                            children: [
                               _MatchInfoRow(
                                 icon: Icons.quiz_rounded,
-                                label: '10 questions',
+                                label: '${challenge.session!.questions.length} questions',
                               ),
-                              SizedBox(height: 9),
+                              const SizedBox(height: 9),
                               _MatchInfoRow(
                                 icon: Icons.signal_cellular_alt_rounded,
-                                label: 'General Knowledge · Medium',
+                                label: '${challenge.session!.questions.first.category} · '
+                                    '${challenge.session!.questions.first.difficulty.name}',
                               ),
-                              SizedBox(height: 9),
-                              _MatchInfoRow(
+                              const SizedBox(height: 9),
+                              const _MatchInfoRow(
                                 icon: Icons.timer_rounded,
                                 label: '${ChallengeViewModel.secondsPerQuestion} seconds per question',
                               ),

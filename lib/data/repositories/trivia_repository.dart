@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import '../../core/errors/app_exceptions.dart';
+import '../../core/utils/daily_challenge_picker.dart';
 import '../../models/game_models.dart';
 import '../../models/trivia_category.dart';
 import '../local/trivia_local_data_source.dart';
@@ -44,16 +45,18 @@ class TriviaRepository {
     }
   }
 
-  /// A challenge can be the first game played, before setup has cached categories.
-  Future<int> resolveCategoryId(String name) async {
+  GameCategory? _dailyCategory;
+  int? _dailyKey;
+
+  Future<GameCategory> dailyCategory(DateTime day) async {
+    final key = DailyChallengePicker.dayKey(day);
+    if (_dailyKey == key && _dailyCategory != null) return _dailyCategory!;
     final cached = await _local.getCategories();
-    for (final category in cached) {
-      if (category.name == name) return category.id;
-    }
-    for (final category in await getCategories()) {
-      if (category.name == name) return category.categoryId;
-    }
-    throw AppException('Could not find $name. Please try again.');
+    final categories = cached.isEmpty ? await getCategories() : _toGame(cached);
+    final chosen = DailyChallengePicker.forDay(day, categories);
+    _dailyKey = key;
+    _dailyCategory = chosen;
+    return chosen;
   }
 
   Future<List<GameQuestion>> getQuestions({

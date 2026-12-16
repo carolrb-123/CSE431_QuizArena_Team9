@@ -1,9 +1,10 @@
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/game_models.dart';
+import '../../core/utils/daily_challenge_picker.dart';
+import '../../view_models/home_view_model.dart';
 import '../../view_models/auth_view_model.dart';
 import '../../view_models/game_view_model.dart';
 import '../../view_models/pack_view_model.dart';
@@ -13,13 +14,13 @@ class GameSetupScreen extends StatefulWidget {
     super.key,
     required this.mode,
     this.isDaily = false,
-    this.initialCategoryId = 1,
+    this.initialCategoryId,
     this.initialQuestionCount = 10,
   });
 
   final GameMode mode;
   final bool isDaily;
-  final int initialCategoryId;
+  final int? initialCategoryId;
   final int initialQuestionCount;
 
   @override
@@ -27,7 +28,7 @@ class GameSetupScreen extends StatefulWidget {
 }
 
 class _GameSetupScreenState extends State<GameSetupScreen> {
-  late int categoryId;
+  int? categoryId;
   late int questionCount;
 
   GameDifficulty difficulty = GameDifficulty.easy;
@@ -37,8 +38,10 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
 
   String? selectedPackId;
 
-  final List<TextEditingController> _playerControllers =
-      List.generate(4, (_) => TextEditingController());
+  final List<TextEditingController> _playerControllers = List.generate(
+    4,
+    (_) => TextEditingController(),
+  );
 
   @override
   void initState() {
@@ -50,12 +53,82 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
 
+      if (widget.isDaily) {
+        _loadDaily();
+        return;
+      }
       context.read<GameViewModel>().loadCategories();
       context.read<PackViewModel>().fetchSharedPacks();
     });
   }
 
-  bool get isPassAndPlay => widget.mode == GameMode.passAndPlay;
+  Future<void> _loadDaily() {
+    final auth = context.read<AuthViewModel>();
+    return context.read<HomeViewModel>().load(auth.accountId ?? 'guest');
+  }
+
+  Widget _dailySetup() {
+    final home = context.watch<HomeViewModel>();
+    final data = home.data;
+    final category = data?.category;
+    final completed = data?.completedToday == true;
+    final unavailable = category == null || home.error != null;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Daily Challenge')),
+      body: home.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Text(
+                  category?.name ?? 'Category unavailable',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 16),
+                if (unavailable)
+                  Text(home.error ?? 'Connect to load today’s category.')
+                else ...[
+                  const ListTile(
+                    leading: Icon(Icons.quiz_outlined),
+                    title: Text(
+                      '${DailyChallengePicker.questionCount} questions',
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.signal_cellular_alt),
+                    title: Text(
+                      'Difficulty: ${DailyChallengePicker.difficulty.name}',
+                    ),
+                  ),
+                  const ListTile(
+                    leading: Icon(Icons.timer_outlined),
+                    title: Text(
+                      '${GameViewModel.secondsPerQuestion} seconds per question',
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: _isStartingGame || completed
+                      ? null
+                      : unavailable
+                      ? _loadDaily
+                      : _startGame,
+                  child: Text(
+                    completed
+                        ? 'Completed today'
+                        : unavailable
+                        ? 'Retry'
+                        : 'Start daily challenge',
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  bool get isPassAndPlay =>
+      !widget.isDaily && widget.mode == GameMode.passAndPlay;
 
   @override
   void dispose() {
@@ -69,13 +142,21 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
     if (_isStartingGame) return;
 
     final game = context.read<GameViewModel>();
+    final daily = widget.isDaily ? context.read<HomeViewModel>().data : null;
+    if (widget.isDaily &&
+        (daily?.category == null ||
+            daily!.completedToday ||
+            daily.dayKey != DailyChallengePicker.dayKey(DateTime.now()))) {
+      await _loadDaily();
+      return;
+    }
     final packViewModel = context.read<PackViewModel>();
 
     final packs = packViewModel.sharedPacks;
-    final matchingPacks =
-        packs.where((pack) => pack.id == selectedPackId).toList();
-    final selectedPack =
-        matchingPacks.isEmpty ? null : matchingPacks.first;
+    final matchingPacks = packs
+        .where((pack) => pack.id == selectedPackId)
+        .toList();
+    final selectedPack = matchingPacks.isEmpty ? null : matchingPacks.first;
 
     if (_useQuestionPack &&
         (selectedPack == null ||
@@ -88,7 +169,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       return;
     }
 
-    if (!_useQuestionPack && game.categories.isEmpty) {
+    if (!widget.isDaily && !_useQuestionPack && game.categories.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('No categories available. Please try again.'),
@@ -102,12 +183,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
         .where((name) => name.isNotEmpty)
         .toList();
 
-    if (isPassAndPlay &&
-        (playerNames.length < 2 || playerNames.length > 4)) {
+    if (isPassAndPlay && (playerNames.length < 2 || playerNames.length > 4)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter names for 2 to 4 players.'),
-        ),
+        const SnackBar(content: Text('Enter names for 2 to 4 players.')),
       );
       return;
     }
@@ -122,16 +200,16 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
         selectedDifficulty: difficulty,
         selectedQuestionCount: questionCount,
         playerNames: playerNames,
-        isDaily: widget.isDaily,
+        daily: daily,
         selectedPackId: _useQuestionPack ? selectedPackId : null,
       );
 
       if (mounted) context.go('/game');
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to start game: $error')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to start game: $error')));
       }
     } finally {
       if (mounted) setState(() => _isStartingGame = false);
@@ -155,9 +233,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           Text(
             game.categoriesError ??
                 'No categories available. Check your internet connection.',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.error,
-            ),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -169,15 +245,16 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       );
     }
 
-    final selectedCategoryExists =
-        game.categories.any((item) => item.categoryId == categoryId);
+    final selectedCategoryExists = game.categories.any(
+      (item) => item.categoryId == categoryId,
+    );
 
     if (!selectedCategoryExists) {
       categoryId = game.categories.first.categoryId;
     }
 
     return DropdownButtonFormField<int>(
-      value: categoryId,
+      initialValue: categoryId,
       isExpanded: true,
       decoration: const InputDecoration(
         prefixIcon: Icon(Icons.category_outlined),
@@ -201,14 +278,13 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
   Widget _buildPackSelector(PackViewModel packViewModel) {
     final packs = packViewModel.sharedPacks;
 
-    final matchingPacks =
-        packs.where((pack) => pack.id == selectedPackId).toList();
-    final selectedPack =
-        matchingPacks.isEmpty ? null : matchingPacks.first;
+    final matchingPacks = packs
+        .where((pack) => pack.id == selectedPackId)
+        .toList();
+    final selectedPack = matchingPacks.isEmpty ? null : matchingPacks.first;
 
     final hasEnoughQuestions =
-        selectedPack != null &&
-        selectedPack.questions.length >= questionCount;
+        selectedPack != null && selectedPack.questions.length >= questionCount;
 
     if (packViewModel.isLoading && packs.isEmpty) {
       return const Center(
@@ -263,9 +339,16 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
               : (value) => setState(() {
                   selectedPackId = value;
                   if (value == null) return;
-                  final size = packs.firstWhere((p) => p.id == value).questions.length;
+                  final size = packs
+                      .firstWhere((p) => p.id == value)
+                      .questions
+                      .length;
                   if (size < questionCount) {
-                    questionCount = size >= 5 ? 5 : size >= 3 ? 3 : 2;
+                    questionCount = size >= 5
+                        ? 5
+                        : size >= 3
+                        ? 3
+                        : 2;
                   }
                 }),
         ),
@@ -294,18 +377,19 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.isDaily) return _dailySetup();
     final game = context.watch<GameViewModel>();
     final packViewModel = context.watch<PackViewModel>();
     final colors = Theme.of(context).colorScheme;
 
     final packs = packViewModel.sharedPacks;
-    final matchingPacks =
-        packs.where((pack) => pack.id == selectedPackId).toList();
-    final selectedPack =
-        matchingPacks.isEmpty ? null : matchingPacks.first;
+    final matchingPacks = packs
+        .where((pack) => pack.id == selectedPackId)
+        .toList();
+    final selectedPack = matchingPacks.isEmpty ? null : matchingPacks.first;
 
-    final canStartWithPack = selectedPack != null &&
-        selectedPack.questions.length >= questionCount;
+    final canStartWithPack =
+        selectedPack != null && selectedPack.questions.length >= questionCount;
 
     final canStartWithCategory =
         game.categories.isNotEmpty && !game.isLoadingCategories;
@@ -342,7 +426,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
                 : (selection) {
                     setState(() {
                       _useQuestionPack = selection.first;
-                      if (!_useQuestionPack && questionCount == 2) questionCount = 3;
+                      if (!_useQuestionPack && questionCount == 2) {
+                        questionCount = 3;
+                      }
                     });
                   },
           ),
@@ -350,9 +436,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           const SizedBox(height: 16),
 
           Text(
-            _useQuestionPack
-                ? 'Choose a question pack'
-                : 'Choose a category',
+            _useQuestionPack ? 'Choose a question pack' : 'Choose a category',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -364,10 +448,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
 
           const SizedBox(height: 22),
 
-          Text(
-            'Difficulty',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          Text('Difficulty', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
 
           Wrap(
@@ -447,7 +528,8 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           const SizedBox(height: 22),
 
           FilledButton(
-            onPressed: _isStartingGame ||
+            onPressed:
+                _isStartingGame ||
                     (_useQuestionPack && !canStartWithPack) ||
                     (!_useQuestionPack && !canStartWithCategory)
                 ? null

@@ -37,6 +37,7 @@ class OnlinePlayer {
 @immutable
 class ChallengeQuestion {
   const ChallengeQuestion({
+    this.category = '',
     required this.id,
     required this.question,
     required this.options,
@@ -47,6 +48,7 @@ class ChallengeQuestion {
 
   final String id;
   final String question;
+  final String category;
   final List<String> options;
   final String correctAnswer;
   final ChallengeDifficulty difficulty;

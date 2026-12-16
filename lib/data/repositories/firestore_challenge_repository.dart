@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/errors/app_exceptions.dart';
 import '../../models/challenge_models.dart';
-import '../../models/game_models.dart';
+import '../../core/utils/daily_challenge_picker.dart';
 import 'challenge_repository.dart';
 import 'cloud_access.dart';
 import 'trivia_repository.dart';
@@ -58,11 +58,11 @@ class FirestoreChallengeRepository implements ChallengeRepository {
   @override
   Future<List<ChallengeQuestion>> getQuestions({required int count}) async {
     final uid = _access.requireAccount();
-    final categoryId = await _trivia.resolveCategoryId('General Knowledge');
+    final category = await _trivia.dailyCategory(DateTime.now());
     _access.requireAccount(ownerId: uid);
     final questions = await _trivia.getQuestions(
-      categoryId: categoryId,
-      difficulty: GameDifficulty.medium,
+      categoryId: category.categoryId,
+      difficulty: DailyChallengePicker.difficulty,
       count: count,
     );
     if (questions.length != count) {
@@ -72,6 +72,7 @@ class FirestoreChallengeRepository implements ChallengeRepository {
       final id = q.sourceQuestionId;
       if (id == null || id.isEmpty) throw const DataFormatException();
       return ChallengeQuestion(
+        category: category.name,
         id: id,
         question: q.questionText,
         options: q.options,
@@ -174,6 +175,7 @@ class FirestoreChallengeRepository implements ChallengeRepository {
   );
 
   Map<String, dynamic> _questionToMap(ChallengeQuestion q) => {
+    'category': q.category,
     'id': q.id,
     'question': q.question,
     'options': q.options,
@@ -183,6 +185,7 @@ class FirestoreChallengeRepository implements ChallengeRepository {
   };
 
   ChallengeQuestion _mapQuestion(Map<String, dynamic> map) => ChallengeQuestion(
+    category: map['category'] ?? '',
     id: map['id'] ?? '',
     question: map['question'] ?? '',
     options: List<String>.from(map['options'] ?? []),

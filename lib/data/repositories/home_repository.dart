@@ -1,6 +1,8 @@
 import '../../core/utils/daily_challenge_picker.dart';
 import '../../core/utils/streak_calculator.dart';
 import '../../models/home_data.dart';
+import '../../models/game_models.dart';
+import '../../core/errors/app_exceptions.dart';
 import '../local/play_history_source.dart';
 
 abstract class HomeRepository {
@@ -15,15 +17,13 @@ class HomeRepositoryImpl implements HomeRepository {
     this._history, {
     this._cloudHistory,
     DateTime Function()? clock,
-    this.dailyQuestionCount = 10,
-    this.dailyBonusPoints = 50,
+    required this.dailyCategory,
   }) : _clock = clock ?? DateTime.now;
 
   final PlayHistorySource _history;
   final PlayHistorySource? _cloudHistory;
   final DateTime Function() _clock;
-  final int dailyQuestionCount;
-  final int dailyBonusPoints;
+  final Future<GameCategory> Function(DateTime) dailyCategory;
 
   @override
   Future<HomeData> load(String playerId) async {
@@ -33,16 +33,19 @@ class HomeRepositoryImpl implements HomeRepository {
       days.addAll(await _cloudHistory.getPlayDays(playerId));
     }
     final streak = StreakCalculator.compute(days, now);
-    final pick = DailyChallengePicker.forDay(now);
+    GameCategory? pick;
+    try {
+      pick = await dailyCategory(now);
+    } on AppException {
+      // Keep streaks, local packs and other modes usable on a first offline launch.
+    }
     final doneLocally = await _history.hasCompletedDaily(playerId, now);
     final doneInCloud =
         await _cloudHistory?.hasCompletedDaily(playerId, now) ?? false;
 
     return HomeData(
-      category: pick.name,
-      categoryId: pick.id,
-      questionCount: dailyQuestionCount,
-      bonusPoints: dailyBonusPoints,
+      category: pick,
+      dayKey: DailyChallengePicker.dayKey(now),
       currentStreak: streak.current,
       bestStreak: streak.best,
       last7Days: streak.last7Days,

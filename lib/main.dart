@@ -105,31 +105,27 @@ Future<void> main() async {
     settingsVm,
   );
 
+  // The home card and both challenge modes share the same category picker.
+  final dio = createTriviaDio(ApiConfig.fromEnvironment());
+  final triviaRepo = TriviaRepository(
+    api: TriviaApiService(dio),
+    local: SqliteTriviaLocalDataSource(() async => databaseHelper.database),
+    currentPlayerId: () => auth.requireLocalPlayerId(),
+  );
+
   // Home and play history.
   final homeVm = HomeViewModel(
     HomeRepositoryImpl(
       SqlitePlayHistorySource(
         () async => databaseHelper.database,
       ),
+      dailyCategory: triviaRepo.dailyCategory,
       cloudHistory: FirestorePlayHistoryRepository(
         access,
         firestore: firestore,
       ),
     ),
     notificationVm,
-  );
-
-  // Trivia API and SQLite cache.
-  final dio = createTriviaDio(
-    ApiConfig.fromEnvironment(),
-  );
-
-  final triviaRepo = TriviaRepository(
-    api: TriviaApiService(dio),
-    local: SqliteTriviaLocalDataSource(
-      () async => databaseHelper.database,
-    ),
-    currentPlayerId: () => auth.requireLocalPlayerId(),
   );
 
   // Shared packs are cached in SQLite for offline play.

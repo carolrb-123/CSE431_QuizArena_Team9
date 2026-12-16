@@ -91,9 +91,7 @@ class AppRouter {
                   ? GameMode.passAndPlay
                   : GameMode.solo,
               isDaily: state.uri.queryParameters['daily'] == 'true',
-              initialCategoryId:
-                  int.tryParse(state.uri.queryParameters['category'] ?? '') ??
-                      1,
+              initialCategoryId: int.tryParse(state.uri.queryParameters['category'] ?? ''),
               initialQuestionCount:
                   int.tryParse(state.uri.queryParameters['count'] ?? '') ??
                       10,
