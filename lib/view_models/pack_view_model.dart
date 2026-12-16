@@ -8,7 +8,9 @@ import '../models/question.dart';
 class PackViewModel extends ChangeNotifier {
   final PackRepository _packRepository;
 
-  PackViewModel(this._packRepository);
+  PackViewModel(this._packRepository, {this._readCached});
+
+  final Future<List<Pack>> Function()? _readCached;
 
   List<Pack> _sharedPacks = [];
   bool _isLoading = false;
@@ -19,11 +21,16 @@ class PackViewModel extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   Future<void> fetchSharedPacks() async {
+    if (_isLoading) return;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
+      if (_sharedPacks.isEmpty && _readCached != null) {
+        _sharedPacks = await _readCached();
+        if (_sharedPacks.isNotEmpty) notifyListeners();
+      }
       _sharedPacks = await _packRepository.getSharedPacks();
     } catch (e) {
       _errorMessage = 'Failed to fetch question packs: $e';
@@ -114,8 +121,12 @@ class PackViewModel extends ChangeNotifier {
 
       debugPrint('Created pack ID: $createdPackId');
 
-      // Refresh shared packs so the new pack appears immediately.
-      _sharedPacks = await _packRepository.getSharedPacks();
+      // A later list refresh failure must not invite a duplicate creation.
+      try {
+        _sharedPacks = await _packRepository.getSharedPacks();
+      } catch (error) {
+        debugPrint('Pack published, but refreshing the list failed: $error');
+      }
 
       return true;
     } catch (e, stackTrace) {

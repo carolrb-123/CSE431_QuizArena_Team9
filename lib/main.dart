@@ -13,6 +13,7 @@ import 'core/config/api_config.dart';
 import 'core/router/app_router.dart';
 
 import 'data/local/database_helper.dart';
+import 'data/local/pack_local_data_source.dart';
 import 'data/local/play_history_source.dart';
 import 'data/local/trivia_local_data_source.dart';
 
@@ -119,7 +120,12 @@ Future<void> main() async {
   );
 
   // Real Firestore repositories.
-  final packRepo = FirestorePackRepository(access, firestore: firestore);
+  final localPacks = PackLocalDataSource(databaseHelper.database);
+  final packRepo = FirestorePackRepository(
+    access,
+    local: localPacks,
+    firestore: firestore,
+  );
 
   final challengeRepo = FirestoreChallengeRepository(
     access,
@@ -182,7 +188,7 @@ Future<void> main() async {
         ),
 
         ChangeNotifierProvider(
-          create: (_) => PackViewModel(packRepo),
+          create: (_) => PackViewModel(packRepo, readCached: localPacks.readShared),
         ),
       ],
       child: QuizArenaApp(

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../models/home_data.dart';
 import '../../view_models/auth_view_model.dart';
 import '../../view_models/home_view_model.dart';
+import '../../view_models/pack_view_model.dart';
 import '../../view_models/notification_view_model.dart';
 import '../widgets/voice_mic_button.dart';
 
@@ -20,7 +21,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _load();
+      final packs = context.read<PackViewModel>();
+      if (packs.sharedPacks.isEmpty) packs.fetchSharedPacks();
       // App was opened by tapping a notification: go to its screen.
       final route = context.read<NotificationViewModel>().takePendingRoute();
       if (route != null) context.push(route);

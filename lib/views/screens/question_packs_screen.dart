@@ -33,7 +33,7 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       appBar: AppBar(
         title: const Text('Question Packs'),
       ),
-      body: vm.isLoading
+      body: vm.isLoading && vm.sharedPacks.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : vm.errorMessage != null && vm.sharedPacks.isEmpty
               ? Center(
@@ -89,7 +89,7 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: currentUserId == null
             ? () => context.push('/sign-in-required')
-            : () => showDialog(
+            : vm.isLoading ? null : () => showDialog(
                 context: context,
                 builder: (ctx) => const _PackEditorDialog(),
               ),

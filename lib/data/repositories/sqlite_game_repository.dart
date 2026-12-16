@@ -80,34 +80,7 @@ class SqliteGameRepository implements GameRepository {
 
   @override
   Future<List<GameQuestion>> getPackQuestions(String packId) async {
-    final db = _databaseHelper.database;
-
-    // Prefer locally stored pack questions when available.
-    final localRows = await db.query(
-      'pack_questions',
-      where: 'pack_id = ?',
-      whereArgs: [packId],
-      orderBy: 'position ASC',
-    );
-
-    if (localRows.isNotEmpty) {
-      return localRows.map((row) {
-        final options = (jsonDecode(row['options_json'] as String) as List)
-            .map((option) => option.toString())
-            .toList();
-
-        return GameQuestion(
-          sourceQuestionId: row['pack_question_id'] as String,
-          categoryId: null,
-          questionText: row['question_text'] as String,
-          options: options,
-          correctAnswer: row['correct_answer'] as String,
-          difficulty: GameDifficulty.medium,
-        );
-      }).toList();
-    }
-
-    // Otherwise load the actual shared pack from Firestore.
+    // The pack repository reads SQLite first and persists any remote fallback.
     final Pack? pack = await _packRepository.getPack(packId);
 
     if (pack == null) {

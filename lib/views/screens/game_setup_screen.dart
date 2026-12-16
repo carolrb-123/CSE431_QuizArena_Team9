@@ -210,7 +210,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
         selectedPack != null &&
         selectedPack.questions.length >= questionCount;
 
-    if (packViewModel.isLoading) {
+    if (packViewModel.isLoading && packs.isEmpty) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(16),
@@ -242,7 +242,8 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<String>(
-          value: selectedPackId,
+          key: ValueKey(selectedPack?.id),
+          initialValue: selectedPack?.id,
           isExpanded: true,
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.library_books_outlined),
@@ -259,7 +260,14 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           }).toList(),
           onChanged: _isStartingGame
               ? null
-              : (value) => setState(() => selectedPackId = value),
+              : (value) => setState(() {
+                  selectedPackId = value;
+                  if (value == null) return;
+                  final size = packs.firstWhere((p) => p.id == value).questions.length;
+                  if (size < questionCount) {
+                    questionCount = size >= 5 ? 5 : size >= 3 ? 3 : 2;
+                  }
+                }),
         ),
         if (selectedPack != null) ...[
           const SizedBox(height: 8),
@@ -332,7 +340,10 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             onSelectionChanged: _isStartingGame
                 ? null
                 : (selection) {
-                    setState(() => _useQuestionPack = selection.first);
+                    setState(() {
+                      _useQuestionPack = selection.first;
+                      if (!_useQuestionPack && questionCount == 2) questionCount = 3;
+                    });
                   },
           ),
 
@@ -384,7 +395,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
 
           Wrap(
             spacing: 8,
-            children: [3, 5, 10].map((count) {
+            children: [if (_useQuestionPack) 2, 3, 5, 10].map((count) {
               return ChoiceChip(
                 label: Text('$count questions'),
                 selected: questionCount == count,

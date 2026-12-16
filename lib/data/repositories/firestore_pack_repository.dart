@@ -1,8 +1,10 @@
+import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../models/pack.dart';
+import '../local/pack_local_data_source.dart';
 import 'pack_repository.dart';
 import 'cloud_access.dart';
 
@@ -11,8 +13,14 @@ class FirestorePackRepository implements PackRepository {
 
   final CloudAccess _access;
 
-  FirestorePackRepository(this._access, {FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+  final PackLocalDataSource _local;
+
+  FirestorePackRepository(
+    this._access, {
+    required PackLocalDataSource local,
+    FirebaseFirestore? firestore,
+  }) : _local = local,
+       _firestore = firestore ?? FirebaseFirestore.instance;
 
   @override
   Future<String> createPack(Pack pack) async {
@@ -34,6 +42,12 @@ class FirestorePackRepository implements PackRepository {
       );
 
       await docRef.set(newPack.toMap());
+      try {
+        await _local.saveShared([newPack]);
+      } catch (error) {
+        // Firestore already committed. Retry caching on the next list refresh.
+        debugPrint('Pack published but not yet cached: $error');
+      }
 
       debugPrint('Pack created successfully: ${docRef.id}');
 
@@ -52,50 +66,50 @@ class FirestorePackRepository implements PackRepository {
       return null;
     }
 
+    final cached = await _local.readShared(packId: packId);
+    if (cached.isNotEmpty) return cached.single;
+
     try {
       final doc = await _firestore
           .collection('packs')
           .doc(packId)
-          .get();
+          .get(const GetOptions(source: Source.server));
 
       if (doc.exists && doc.data() != null) {
-        if (doc.data()!['syncStatus'] != 'synced' &&
-            (_access.currentUid() == null ||
-                doc.data()!['creatorId'] != _access.currentUid())) {
-          return null;
-        }
-        return Pack.fromMap({
-          ...doc.data()!,
-          'id': doc.id,
-        });
+        if (doc.data()!['syncStatus'] != 'synced') return null;
+        final pack = Pack.fromMap({...doc.data()!, 'id': doc.id});
+        await _local.saveShared([pack]);
+        return pack;
       }
 
       return null;
     } catch (e, stackTrace) {
       debugPrint('Error fetching pack: $e');
       debugPrintStack(stackTrace: stackTrace);
-      return null;
+      rethrow;
     }
   }
 
   @override
   Future<List<Pack>> getSharedPacks() async {
     try {
+      // Only a complete server response can tell us a pack was unpublished.
       final querySnapshot = await _firestore
           .collection('packs')
           .where('syncStatus', isEqualTo: 'synced')
-          .get();
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 6));
 
-      return querySnapshot.docs.map((doc) {
-        return Pack.fromMap({
-          ...doc.data(),
-          'id': doc.id,
-        });
+      final packs = querySnapshot.docs.map((doc) {
+        return Pack.fromMap({...doc.data(), 'id': doc.id});
       }).toList();
-    } catch (e, stackTrace) {
-      debugPrint('Error fetching shared packs: $e');
-      debugPrintStack(stackTrace: stackTrace);
-      rethrow;
+      await _local.saveShared(packs, fullSnapshot: true);
+      return packs;
+    } on TimeoutException {
+      return _local.readShared();
+    } on FirebaseException catch (e) {
+      if (e.code != 'unavailable' && e.code != 'deadline-exceeded') rethrow;
+      return _local.readShared();
     }
   }
 }

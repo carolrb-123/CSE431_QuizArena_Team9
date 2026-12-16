@@ -135,7 +135,10 @@ class GameViewModel extends ChangeNotifier {
     difficulty = selectedDifficulty;
     isDailyGame = isDaily;
 
-    questionCount = selectedQuestionCount.clamp(3, maxQuestions);
+    questionCount = selectedQuestionCount.clamp(
+      selectedPackId == null ? 3 : 2,
+      maxQuestions,
+    );
     this.selectedPackId = selectedPackId;
 
     // Load questions from the real repository.
