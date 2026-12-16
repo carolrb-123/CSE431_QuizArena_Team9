@@ -89,4 +89,28 @@ class FirestorePackRepository implements PackRepository {
       return [];
     }
   }
+  @override
+  Future<void> updatePack(Pack pack) async {
+    try {
+      final docRef = _firestore.collection('packs').doc(pack.id);
+
+      final updatedPack = Pack(
+        id: pack.id,
+        creatorId: pack.creatorId,
+        title: pack.title,
+        description: pack.description,
+        questions: pack.questions,
+        syncStatus: 'synced',
+        playCount: pack.playCount,
+        updatedAt: DateTime.now(),
+      );
+
+      await docRef.update(updatedPack.toMap());
+      debugPrint('Pack updated successfully: ${docRef.id}');
+    } catch (e, stackTrace) {
+      debugPrint('Error updating pack: $e');
+      debugPrintStack(stackTrace: stackTrace);
+      rethrow;
+    }
+  }
 }

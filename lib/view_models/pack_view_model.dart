@@ -130,4 +130,51 @@ class PackViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
+  Future<bool> updatePack({
+    required Pack pack,
+    required String title,
+    required String description,
+    required List<Question> questions,
+  }) async {
+    final validationError = validatePack(
+      title: title,
+      description: description,
+      questions: questions,
+    );
+
+    if (validationError != null) {
+      _errorMessage = validationError;
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final updatedPack = Pack(
+        id: pack.id,
+        creatorId: pack.creatorId,
+        title: title.trim(),
+        description: description.trim(),
+        questions: questions,
+        syncStatus: pack.syncStatus,
+        playCount: pack.playCount,
+        cloudId: pack.cloudId,
+      );
+
+      await _packRepository.updatePack(updatedPack);
+      _sharedPacks = await _packRepository.getSharedPacks();
+      return true;
+    } catch (e, stackTrace) {
+      _errorMessage = 'Failed to update pack: $e';
+      debugPrint(_errorMessage);
+      debugPrintStack(stackTrace: stackTrace);
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
 }

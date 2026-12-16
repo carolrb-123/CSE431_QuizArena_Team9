@@ -224,19 +224,19 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
     _questions = widget.packToEdit?.questions.toList() ?? [];
   }
 
-  void _addNewQuestion() {
-    setState(() {
-      _questions.add(
-        Question(
-          id: 'q_new_${DateTime.now().millisecondsSinceEpoch}',
-          text: 'New Question',
-          options: ['Option A', 'Option B', 'Option C', 'Option D'],
-          correctAnswer: 'Option A',
-          category: 'Custom',
-        ),
-      );
-    });
+  Future<void> _addNewQuestion() async {
+    final Question? result = await showDialog(
+      context: context,
+      builder: (ctx) => const _QuestionEditorDialog(),
+    );
+    if (result != null) {
+      setState(() => _questions.add(result));
+    }
   }
+
+  // Update the ListTile builder for the questions so we can edit them on tap:
+  // Inside build() -> ..._questions.asMap().entries.map((entry) ...
+
 
   void _removeQuestion(int index) {
     setState(() {
@@ -310,12 +310,19 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8.0),
-                  color: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHighest,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   child: ListTile(
                     title: Text(q.text),
                     subtitle: Text('Answer: ${q.correctAnswer}'),
+                    onTap: () async {
+                      final Question? result = await showDialog(
+                        context: context,
+                        builder: (ctx) => _QuestionEditorDialog(question: q),
+                      );
+                      if (result != null) {
+                        setState(() => _questions[index] = result);
+                      }
+                    },
                     trailing: IconButton(
                       icon: const Icon(Icons.delete, color: Colors.red),
                       onPressed: () => _removeQuestion(index),
@@ -334,27 +341,21 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
         ),
         ElevatedButton(
           onPressed: () async {
-            if (isEditing) {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Saving edits will be supported in Milestone 2!',
-                  ),
-                ),
-              );
-              return;
-            }
-
-            // Capture these before the asynchronous operation.
+            // Capture before async
             final navigator = Navigator.of(context);
             final messenger = ScaffoldMessenger.of(context);
-
             final auth = context.read<AuthViewModel>();
             final creatorId = auth.user?.uid ?? 'user1';
             final vm = context.read<PackViewModel>();
 
-            final success = await vm.createPack(
+            final success = isEditing
+                ? await vm.updatePack(
+              pack: widget.packToEdit!,
+              title: _titleController.text,
+              description: _descController.text,
+              questions: _questions,
+            )
+                : await vm.createPack(
               creatorId: creatorId,
               title: _titleController.text,
               description: _descController.text,
@@ -365,21 +366,13 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
 
             if (success) {
               navigator.pop();
-
               messenger.showSnackBar(
-                const SnackBar(
-                  content: Text('Question Pack created successfully!'),
-                ),
+                SnackBar(content: Text(isEditing ? 'Pack updated!' : 'Pack created!')),
               );
-            } else {
-              if (vm.errorMessage != null) {
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(vm.errorMessage!),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-              }
+            } else if (vm.errorMessage != null) {
+              messenger.showSnackBar(
+                SnackBar(content: Text(vm.errorMessage!), backgroundColor: Colors.red),
+              );
             }
           },
           child: Text(isEditing ? 'Save Changes' : 'Create Pack'),
@@ -388,3 +381,108 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
     );
   }
 }
+class _QuestionEditorDialog extends StatefulWidget {
+  final Question? question;
+
+  const _QuestionEditorDialog({this.question});
+
+  @override
+  State<_QuestionEditorDialog> createState() => _QuestionEditorDialogState();
+}
+
+class _QuestionEditorDialogState extends State<_QuestionEditorDialog> {
+  late TextEditingController _textController;
+  late List<TextEditingController> _optionControllers;
+  int _correctIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _textController = TextEditingController(text: widget.question?.text ?? '');
+
+    final initialOptions = widget.question?.options.isNotEmpty == true
+        ? widget.question!.options
+        : ['Option A', 'Option B', 'Option C', 'Option D'];
+
+    _optionControllers = initialOptions.map((o) => TextEditingController(text: o)).toList();
+
+    if (widget.question != null && widget.question!.correctAnswer.isNotEmpty) {
+      _correctIndex = initialOptions.indexOf(widget.question!.correctAnswer);
+      if (_correctIndex == -1) _correctIndex = 0;
+    }
+  }
+
+  @override
+@override
+Widget build(BuildContext context) {
+return AlertDialog(
+title: Text(widget.question == null ? 'Add Question' : 'Edit Question'),
+content: SingleChildScrollView(
+child: Column(
+mainAxisSize: MainAxisSize.min,
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+TextField(
+controller: _textController,
+decoration: const InputDecoration(labelText: 'Question Text'),
+maxLines: 2,
+),
+const SizedBox(height: 24), // Increased spacing
+const Text(
+'Answers (Select the correct one):',
+style: TextStyle(fontWeight: FontWeight.bold)
+),
+const SizedBox(height: 12), // Added spacing
+...List.generate(_optionControllers.length, (index) {
+return Padding(
+padding: const EdgeInsets.only(bottom: 12.0), // Added bottom padding to each row
+child: Row(
+children: [
+Radio<int>(
+value: index,
+groupValue: _correctIndex,
+onChanged: (val) => setState(() => _correctIndex = val ?? 0),
+),
+const SizedBox(width: 8), // Added spacing between radio and textfield
+Expanded(
+child: TextField(
+controller: _optionControllers[index],
+decoration: InputDecoration(
+labelText: 'Option ${index + 1}',
+// Added content padding to keep text field height reasonable
+contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+),
+),
+),
+],
+),
+);
+}),
+],
+),
+),
+actions: [
+TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+ElevatedButton(
+onPressed: () {
+final qText = _textController.text.trim();
+final opts = _optionControllers.map((c) => c.text.trim()).toList();
+if (qText.isEmpty || opts.any((o) => o.isEmpty)) {
+ScaffoldMessenger.of(context).showSnackBar(
+const SnackBar(content: Text('Please fill out all fields.'), backgroundColor: Colors.red),
+);
+return;
+}
+Navigator.pop(context, Question(
+id: widget.question?.id ?? 'q_new_${DateTime.now().millisecondsSinceEpoch}',
+text: qText,
+options: opts,
+correctAnswer: opts[_correctIndex],
+category: widget.question?.category ?? 'Custom',
+));
+},
+child: const Text('Save'),
+),
+],
+);
+}}

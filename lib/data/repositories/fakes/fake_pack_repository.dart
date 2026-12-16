@@ -135,4 +135,9 @@ class FakePackRepository implements PackRepository {
     await Future.delayed(const Duration(milliseconds: 300));
     return _packs.values.toList();
   }
+  @override
+  Future<void> updatePack(Pack pack) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    _packs[pack.id] = pack;
+  }
 }
