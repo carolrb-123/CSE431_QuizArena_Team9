@@ -4,15 +4,19 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/pack.dart';
 import 'pack_repository.dart';
+import 'cloud_access.dart';
 
 class FirestorePackRepository implements PackRepository {
   final FirebaseFirestore _firestore;
 
-  FirestorePackRepository({FirebaseFirestore? firestore})
+  final CloudAccess _access;
+
+  FirestorePackRepository(this._access, {FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
 
   @override
   Future<String> createPack(Pack pack) async {
+    _access.requireAccount(ownerId: pack.creatorId);
     try {
       // Let Firestore generate a unique document ID.
       final docRef = _firestore.collection('packs').doc();
@@ -55,6 +59,11 @@ class FirestorePackRepository implements PackRepository {
           .get();
 
       if (doc.exists && doc.data() != null) {
+        if (doc.data()!['syncStatus'] != 'synced' &&
+            (_access.currentUid() == null ||
+                doc.data()!['creatorId'] != _access.currentUid())) {
+          return null;
+        }
         return Pack.fromMap({
           ...doc.data()!,
           'id': doc.id,
@@ -86,7 +95,7 @@ class FirestorePackRepository implements PackRepository {
     } catch (e, stackTrace) {
       debugPrint('Error fetching shared packs: $e');
       debugPrintStack(stackTrace: stackTrace);
-      return [];
+      rethrow;
     }
   }
 }

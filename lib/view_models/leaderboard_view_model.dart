@@ -34,8 +34,8 @@ class LeaderboardViewModel extends ChangeNotifier {
     try {
       _globalPlayers = await _profileRepository.getGlobalLeaderboard();
       _weeklyPlayers = await _profileRepository.getWeeklyLeaderboard();
-    } catch (e) {
-      _errorMessage = 'Failed to load leaderboards: ${e.toString()}';
+    } catch (_) {
+      _errorMessage = 'Could not load the leaderboards. Please try again later.';
     } finally {
       _isLoading = false;
       notifyListeners();

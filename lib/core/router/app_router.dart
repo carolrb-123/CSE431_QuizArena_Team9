@@ -20,6 +20,7 @@ import '../../views/screens/profile_screen.dart';
 import '../../views/screens/question_packs_screen.dart';
 
 import '../../views/screens/splash_screen.dart';
+import '../../views/screens/sign_in_required_screen.dart';
 
 
 class AppRouter {
@@ -38,10 +39,21 @@ class AppRouter {
 
       if (!auth.isReady) return location == '/splash' ? null : '/splash';
       if (!isSignedIn) return isAuthPage ? null : '/login';
+      if (auth.isGuest &&
+          (location == '/profile' ||
+              location == '/challenge' ||
+              location.startsWith('/challenge/'))) {
+        return '/sign-in-required';
+      }
+      if (!auth.isGuest && location == '/sign-in-required') return '/home';
       if (isAuthPage || location == '/splash') return '/home';
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/sign-in-required',
+        builder: (context, state) => const SignInRequiredScreen(),
+      ),
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
@@ -98,10 +110,6 @@ class AppRouter {
           GoRoute(
             path: '/game-results',
             builder: (context, state) => const GameResultsScreen(),
-          ),
-          GoRoute(
-            path: '/challenge',
-            builder: (context, state) => const OnlinePlayersScreen(),
           ),
           GoRoute(
             path: '/challenge/game',

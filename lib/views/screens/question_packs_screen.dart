@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../view_models/pack_view_model.dart';
 import '../../view_models/auth_view_model.dart';
@@ -26,7 +27,7 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
   Widget build(BuildContext context) {
     final vm = context.watch<PackViewModel>();
     final authVm = context.watch<AuthViewModel>();
-    final currentUserId = authVm.user?.uid ?? 'user1'; // Mock user
+    final currentUserId = authVm.accountId;
 
     return Scaffold(
       appBar: AppBar(
@@ -34,6 +35,13 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       ),
       body: vm.isLoading
           ? const Center(child: CircularProgressIndicator())
+          : vm.errorMessage != null && vm.sharedPacks.isEmpty
+              ? Center(
+                  child: TextButton(
+                    onPressed: vm.fetchSharedPacks,
+                    child: const Text('Could not load shared packs. Tap to retry.'),
+                  ),
+                )
           : vm.sharedPacks.isEmpty
               ? const Center(child: Text('No shared packs available yet.'))
               : ListView.builder(
@@ -79,12 +87,14 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
                   },
                 ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showDialog(
-          context: context,
-          builder: (ctx) => const _PackEditorDialog(), // Passing null = Create Mode
-        ),
-        icon: const Icon(Icons.add),
-        label: const Text('Create Pack'),
+        onPressed: currentUserId == null
+            ? () => context.push('/sign-in-required')
+            : () => showDialog(
+                context: context,
+                builder: (ctx) => const _PackEditorDialog(),
+              ),
+        icon: Icon(currentUserId == null ? Icons.lock_outline : Icons.add),
+        label: Text(currentUserId == null ? 'Sign in to create a pack' : 'Create Pack'),
       ),
     );
   }
@@ -92,7 +102,7 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
   void _showPackDetails(
     BuildContext context,
     Pack pack,
-    String currentUserId,
+    String? currentUserId,
   ) {
     final isOwner = pack.creatorId == currentUserId;
 
@@ -171,6 +181,10 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
                 FilledButton.icon(
                   onPressed: () {
                     Navigator.pop(ctx);
+                    if (currentUserId == null) {
+                      context.push('/sign-in-required');
+                      return;
+                    }
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
@@ -351,7 +365,14 @@ class _PackEditorDialogState extends State<_PackEditorDialog> {
             final messenger = ScaffoldMessenger.of(context);
 
             final auth = context.read<AuthViewModel>();
-            final creatorId = auth.user?.uid ?? 'user1';
+            final creatorId = auth.accountId;
+            if (creatorId == null) {
+              navigator.pop();
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Sign in to publish a pack.')),
+              );
+              return;
+            }
             final vm = context.read<PackViewModel>();
 
             final success = await vm.createPack(

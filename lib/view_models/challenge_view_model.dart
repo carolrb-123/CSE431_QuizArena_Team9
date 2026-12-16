@@ -3,16 +3,19 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:firebase_auth/firebase_auth.dart' show User;
 
 import '../models/challenge_models.dart';
 import '../data/repositories/challenge_repository.dart';
 import 'helpers/challenge_opponent_simulator.dart';
 
 class ChallengeViewModel extends ChangeNotifier {
-  ChallengeViewModel(this._challengeRepository) {
+  ChallengeViewModel(this._challengeRepository, this._currentUser) {
     loadOnlinePlayers();
   }
 
+  final User? Function() _currentUser;
+  String? _challengerId;
   final ChallengeRepository _challengeRepository;
   final ChallengeOpponentSimulator _opponentSimulator =
       ChallengeOpponentSimulator();
@@ -144,7 +147,8 @@ class ChallengeViewModel extends ChangeNotifier {
   }
 
   Future<void> simulateAcceptance() async {
-    if (!invitationPending || selectedPlayer == null) return;
+    final user = _currentUser();
+    if (user == null || !invitationPending || selectedPlayer == null) return;
 
     _isLoadingQuestions = true;
     _errorMessage = null;
@@ -159,6 +163,7 @@ class ChallengeViewModel extends ChangeNotifier {
         throw StateError('No challenge questions are available.');
       }
 
+      if (_currentUser()?.uid != user.uid) return;
       final opponent = selectedPlayer;
 
       if (opponent == null) {
@@ -172,7 +177,7 @@ class ChallengeViewModel extends ChangeNotifier {
 
       final newSession = ChallengeSession(
         sessionId: sessionId,
-        challengerName: 'You',
+        challengerName: user.displayName ?? 'Player',
         opponent: opponent,
         questions: questions,
         status: ChallengeSessionStatus.ready,
@@ -181,6 +186,8 @@ class ChallengeViewModel extends ChangeNotifier {
 
       await _challengeRepository.createChallenge(newSession);
 
+      if (_currentUser()?.uid != user.uid) return;
+      _challengerId = user.uid;
       _session = newSession;
       _invitationStatus = ChallengeInvitationStatus.accepted;
     } catch (error) {
@@ -258,8 +265,9 @@ class ChallengeViewModel extends ChangeNotifier {
 
   void startChallengeMatch() {
     final currentSession = _session;
+    final user = _currentUser();
 
-    if (currentSession == null ||
+    if (user == null || user.uid != _challengerId || currentSession == null ||
         currentSession.status != ChallengeSessionStatus.ready) {
       return;
     }
@@ -268,9 +276,9 @@ class ChallengeViewModel extends ChangeNotifier {
       status: ChallengeSessionStatus.inProgress,
       currentQuestionIndex: 0,
       participants: [
-        const ChallengeParticipantState(
-          playerId: 'local_player',
-          displayName: 'You',
+        ChallengeParticipantState(
+          playerId: user.uid,
+          displayName: currentSession.challengerName,
           isLocalPlayer: true,
         ),
         ChallengeParticipantState(
@@ -495,6 +503,7 @@ class ChallengeViewModel extends ChangeNotifier {
   // Reset
 
   void resetChallenge() {
+    _challengerId = null;
     _timer?.cancel();
 
     _remainingSeconds = secondsPerQuestion;

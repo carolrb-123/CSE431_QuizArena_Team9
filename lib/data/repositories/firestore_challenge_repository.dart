@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/challenge_models.dart';
 import 'challenge_repository.dart';
+import 'cloud_access.dart';
 
 /// Helper class to compare scores/times. (Easy to Unit Test!)
 class ChallengeEvaluator {
@@ -27,11 +28,14 @@ class ChallengeEvaluator {
 class FirestoreChallengeRepository implements ChallengeRepository {
   final FirebaseFirestore _firestore;
 
-  FirestoreChallengeRepository({FirebaseFirestore? firestore})
+  final CloudAccess _access;
+
+  FirestoreChallengeRepository(this._access, {FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
 
   @override
   Future<List<OnlinePlayer>> getOnlinePlayers() async {
+    _access.requireAccount();
     try {
       final snapshot = await _firestore.collection('online_players').where('isAvailable', isEqualTo: true).get();
       return snapshot.docs.map((doc) => _mapOnlinePlayer(doc.data(), doc.id)).toList();
@@ -43,14 +47,19 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   @override
   Future<List<ChallengeQuestion>> getQuestions({required int count}) async {
+    _access.requireAccount();
     // In a full implementation, you'd fetch random questions from a pool here.
     return [];
   }
 
   @override
   Future<void> createChallenge(ChallengeSession session) async {
+    final uid = _access.requireAccount();
     try {
-      await _firestore.collection('challenges').doc(session.sessionId).set(_sessionToMap(session));
+      await _firestore.collection('challenges').doc(session.sessionId).set({
+        ..._sessionToMap(session),
+        'challengerId': uid,
+      });
     } catch (e) {
       print('Error creating challenge: $e');
       rethrow;
@@ -59,6 +68,7 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   @override
   Future<ChallengeSession?> getChallenge(String sessionId) async {
+    _access.requireAccount();
     try {
       final doc = await _firestore.collection('challenges').doc(sessionId).get();
       if (doc.exists && doc.data() != null) {
@@ -72,6 +82,10 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   @override
   Future<void> completeChallenge(String sessionId, List<ChallengeParticipantState> participants) async {
+    final uid = _access.requireAccount();
+    if (!participants.any((p) => p.isLocalPlayer && p.playerId == uid)) {
+      throw StateError('The active account is not the local participant.');
+    }
     try {
       String winnerId = 'draw';
 

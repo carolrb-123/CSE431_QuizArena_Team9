@@ -21,6 +21,7 @@ class AuthViewModel extends ChangeNotifier {
 
   User? get user => _repository.currentUser;
   bool get isGuest => _isGuest;
+  String? get accountId => isGuest ? null : user?.uid;
   bool get isReady => _isReady;
 
   bool _isGuest = false;

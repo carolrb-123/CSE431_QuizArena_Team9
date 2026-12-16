@@ -15,8 +15,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final authVm = context.read<AuthViewModel>();
-      final userId = authVm.user?.uid ?? 'user1';
+      if (!mounted) return;
+      final userId = context.read<AuthViewModel>().accountId;
+      if (userId == null) return;
       context.read<ProfileViewModel>().loadProfile(userId);
     });
   }
@@ -25,7 +26,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final vm = context.watch<ProfileViewModel>();
     final authVm = context.watch<AuthViewModel>();
-    final player = vm.player;
+    final player = vm.player?.id == authVm.accountId ? vm.player : null;
 
     // FIX 1: Use Firebase Auth name if available, otherwise use DB name
     final displayName = authVm.user?.displayName ?? player?.displayName ?? 'Player';

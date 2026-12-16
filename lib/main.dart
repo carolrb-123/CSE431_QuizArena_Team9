@@ -20,6 +20,7 @@ import 'data/remote/dio_client.dart';
 import 'data/remote/trivia_api_service.dart';
 
 import 'data/repositories/auth_repository.dart';
+import 'data/repositories/cloud_access.dart';
 import 'data/repositories/firestore_challenge_repository.dart';
 import 'data/repositories/firestore_pack_repository.dart';
 import 'data/repositories/firestore_play_history_repository.dart';
@@ -65,7 +66,8 @@ Future<void> main() async {
   final preferences = await SharedPreferences.getInstance();
 
   final firestore = FirebaseFirestore.instance;
-  final profileRepo = FirestoreProfileRepository(firestore: firestore);
+  final access = CloudAccess(() => FirebaseAuth.instance.currentUser?.uid);
+  final profileRepo = FirestoreProfileRepository(access, firestore: firestore);
 
   // Authentication.
   final auth = AuthViewModel(
@@ -95,6 +97,7 @@ Future<void> main() async {
         () async => databaseHelper.database,
       ),
       cloudHistory: FirestorePlayHistoryRepository(
+        access,
         firestore: firestore,
       ),
     ),
@@ -115,13 +118,9 @@ Future<void> main() async {
   );
 
   // Real Firestore repositories.
-  final packRepo = FirestorePackRepository(
-    firestore: firestore,
-  );
+  final packRepo = FirestorePackRepository(access, firestore: firestore);
 
-  final challengeRepo = FirestoreChallengeRepository(
-    firestore: firestore,
-  );
+  final challengeRepo = FirestoreChallengeRepository(access, firestore: firestore);
 
   // Real SQLite gameplay repository.
   // Questions come from TriviaRepository.
@@ -166,7 +165,7 @@ Future<void> main() async {
         ),
 
         ChangeNotifierProvider(
-          create: (_) => ChallengeViewModel(challengeRepo),
+          create: (_) => ChallengeViewModel(challengeRepo, () => auth.user),
         ),
 
         ChangeNotifierProvider(

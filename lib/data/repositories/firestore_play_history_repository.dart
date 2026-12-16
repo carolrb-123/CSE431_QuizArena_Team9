@@ -5,9 +5,12 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/utils/streak_calculator.dart';
 import '../local/play_history_source.dart';
+import 'cloud_access.dart';
 
 class FirestorePlayHistoryRepository implements PlayHistorySource {
-  FirestorePlayHistoryRepository({FirebaseFirestore? firestore})
+  final CloudAccess _access;
+
+  FirestorePlayHistoryRepository(this._access, {FirebaseFirestore? firestore})
     : _firestore = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _firestore;
@@ -21,7 +24,7 @@ class FirestorePlayHistoryRepository implements PlayHistorySource {
   }
 
   CollectionReference<Map<String, dynamic>>? _playDays(String playerId) {
-    if (playerId == 'guest') return null;
+    if (playerId == 'guest' || playerId != _access.currentUid()) return null;
     return _firestore
         .collection('players')
         .doc(playerId)
