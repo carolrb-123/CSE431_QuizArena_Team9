@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 
 import '../data/repositories/pack_repository.dart';
@@ -116,8 +115,7 @@ class PackViewModel extends ChangeNotifier {
       );
 
       // FirestorePackRepository generates the actual document ID.
-      final createdPackId =
-          await _packRepository.createPack(newPack);
+      final createdPackId = await _packRepository.createPack(newPack);
 
       debugPrint('Created pack ID: $createdPackId');
 
@@ -135,6 +133,63 @@ class PackViewModel extends ChangeNotifier {
       debugPrint(_errorMessage);
       debugPrintStack(stackTrace: stackTrace);
 
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updatePack({
+    required Pack pack,
+    required String title,
+    required String description,
+    required List<Question> questions,
+  }) async {
+    final validationError = validatePack(
+      title: title,
+      description: description,
+      questions: questions,
+    );
+
+    if (validationError != null) {
+      _errorMessage = validationError;
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final updatedPack = Pack(
+        id: pack.id,
+        creatorId: pack.creatorId,
+        title: title.trim(),
+        description: description.trim(),
+        questions: questions,
+        syncStatus: pack.syncStatus,
+        playCount: pack.playCount,
+        cloudId: pack.cloudId,
+        updatedAt: pack.updatedAt,
+      );
+
+      await _packRepository.updatePack(updatedPack);
+      try {
+        _sharedPacks = await _packRepository.getSharedPacks();
+      } catch (error) {
+        debugPrint('Saved edits, but refreshing the list failed: $error');
+        if (_readCached != null) _sharedPacks = await _readCached();
+      }
+      return true;
+    } on StateError catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e, stackTrace) {
+      _errorMessage = 'Failed to update pack: $e';
+      debugPrint(_errorMessage);
+      debugPrintStack(stackTrace: stackTrace);
       return false;
     } finally {
       _isLoading = false;

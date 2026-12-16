@@ -112,4 +112,39 @@ class FirestorePackRepository implements PackRepository {
       return _local.readShared();
     }
   }
+
+  @override
+  Future<void> updatePack(Pack pack) async {
+    final uid = _access.requireAccount(ownerId: pack.creatorId);
+    final ref = _firestore.collection('packs').doc(pack.id);
+    final updated = await _firestore.runTransaction<Pack>((txn) async {
+      final snapshot = await txn.get(ref);
+      final data = snapshot.data();
+      if (data == null ||
+          data['creatorId'] != uid ||
+          data['syncStatus'] != 'synced') {
+        throw StateError('This pack is no longer available for editing.');
+      }
+      final previous = Pack.fromMap(data);
+      if (previous.updatedAt != null &&
+          pack.updatedAt?.isAtSameMomentAs(previous.updatedAt!) != true) {
+        throw StateError(
+          'This pack changed elsewhere. Reopen it before editing.',
+        );
+      }
+      final changes = {
+        'title': pack.title,
+        'description': pack.description,
+        'questions': pack.questions.map((q) => q.toMap()).toList(),
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      };
+      txn.update(ref, changes);
+      return Pack.fromMap({...data, ...changes, 'id': ref.id});
+    });
+    try {
+      await _local.saveShared([updated]);
+    } catch (error) {
+      debugPrint('Pack updated remotely. Refresh the offline copy: $error');
+    }
+  }
 }
