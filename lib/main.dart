@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:project/data/local/play_history_source.dart';
+import 'package:project/data/repositories/firestore_play_history_repository.dart';
 import 'package:project/data/repositories/home_repository.dart';
 import 'package:project/services/notification_service.dart';
 import 'package:project/services/voice_service.dart';
@@ -59,7 +61,17 @@ Future<void> main() async {
   final settingsVm = SettingsViewModel(preferences)..load();
   final notificationVm = NotificationViewModel(NotificationService(), settingsVm);
   final voiceVm = VoiceViewModel(VoiceService(), settingsVm);
-  final homeVm = HomeViewModel(HomeRepositoryImpl(PrefsPlayHistorySource(preferences)), notificationVm);
+  final homeVm = HomeViewModel(
+    HomeRepositoryImpl(
+      SqlitePlayHistorySource(
+        () async => databaseHelper.database,
+      ),
+      cloudHistory: FirestorePlayHistoryRepository(
+        firestore: FirebaseFirestore.instance,
+      ),
+    ),
+    notificationVm,
+  );
 
 
   final dio = createTriviaDio(ApiConfig.fromEnvironment());

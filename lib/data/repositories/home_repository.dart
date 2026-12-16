@@ -13,12 +13,14 @@ abstract class HomeRepository {
 class HomeRepositoryImpl implements HomeRepository {
   HomeRepositoryImpl(
     this._history, {
+    this._cloudHistory,
     DateTime Function()? clock,
     this.dailyQuestionCount = 10,
     this.dailyBonusPoints = 50,
   }) : _clock = clock ?? DateTime.now;
 
   final PlayHistorySource _history;
+  final PlayHistorySource? _cloudHistory;
   final DateTime Function() _clock;
   final int dailyQuestionCount;
   final int dailyBonusPoints;
@@ -26,10 +28,15 @@ class HomeRepositoryImpl implements HomeRepository {
   @override
   Future<HomeData> load(String playerId) async {
     final now = _clock();
-    final days = await _history.getPlayDays(playerId);
+    final days = {...await _history.getPlayDays(playerId)};
+    if (_cloudHistory != null) {
+      days.addAll(await _cloudHistory.getPlayDays(playerId));
+    }
     final streak = StreakCalculator.compute(days, now);
     final pick = DailyChallengePicker.forDay(now);
-    final done = await _history.hasCompletedDaily(playerId, now);
+    final doneLocally = await _history.hasCompletedDaily(playerId, now);
+    final doneInCloud =
+        await _cloudHistory?.hasCompletedDaily(playerId, now) ?? false;
 
     return HomeData(
       category: pick.name,
@@ -39,11 +46,14 @@ class HomeRepositoryImpl implements HomeRepository {
       currentStreak: streak.current,
       bestStreak: streak.best,
       last7Days: streak.last7Days,
-      completedToday: done,
+      completedToday: doneLocally || doneInCloud,
     );
   }
 
   @override
-  Future<void> recordMatch(String playerId, {bool isDaily = false}) =>
-      _history.recordMatch(playerId, when: _clock(), isDaily: isDaily);
+  Future<void> recordMatch(String playerId, {bool isDaily = false}) async {
+    final when = _clock();
+    await _history.recordMatch(playerId, when: when, isDaily: isDaily);
+    await _cloudHistory?.recordMatch(playerId, when: when, isDaily: isDaily);
+  }
 }

@@ -1,13 +1,7 @@
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common/sqlite_api.dart';
 
 import '../../core/utils/streak_calculator.dart';
 
-/// Where "which days did this player finish a match" comes from.
-///
-/// Person 4 can replace [PrefsPlayHistorySource] with a SQLite version:
-///   getPlayDays:        SELECT DISTINCT date(played_at) FROM matches WHERE player_id = ?
-///   hasCompletedDaily:  matches row with mode = 'daily' and today's date
-///   recordMatch:        no-op if the match is already saved by the game flow
 abstract class PlayHistorySource {
   Future<Set<DateTime>> getPlayDays(String playerId);
   Future<bool> hasCompletedDaily(String playerId, DateTime day);
@@ -18,34 +12,47 @@ abstract class PlayHistorySource {
   });
 }
 
-/// Stores finished-match days in SharedPreferences (one string per day).
-class PrefsPlayHistorySource implements PlayHistorySource {
-  PrefsPlayHistorySource(this._prefs);
+/// Stores finished-match days in the local SQLite database.
+class SqlitePlayHistorySource implements PlayHistorySource {
+  SqlitePlayHistorySource(this._openDb);
 
-  final SharedPreferences _prefs;
+  final Future<Database> Function() _openDb;
 
-  String _playKey(String id) => 'play_days_$id';
-  String _dailyKey(String id) => 'daily_done_$id';
+  static String _format(DateTime day) =>
+      '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
 
-  static String _format(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-  static DateTime? _parse(String s) {
-    final d = DateTime.tryParse(s);
-    return d == null ? null : StreakCalculator.dateOnly(d);
+  static DateTime? _parse(String value) {
+    final day = DateTime.tryParse(value);
+    return day == null ? null : StreakCalculator.dateOnly(day);
   }
 
   @override
-  Future<Set<DateTime>> getPlayDays(String playerId) async =>
-      (_prefs.getStringList(_playKey(playerId)) ?? const <String>[])
-          .map(_parse)
-          .whereType<DateTime>()
-          .toSet();
+  Future<Set<DateTime>> getPlayDays(String playerId) async {
+    final db = await _openDb();
+    final rows = await db.query(
+      'home_play_days',
+      columns: ['played_on'],
+      where: 'player_id = ?',
+      whereArgs: [playerId],
+    );
+    return rows
+        .map((row) => _parse(row['played_on'] as String))
+        .whereType<DateTime>()
+        .toSet();
+  }
 
   @override
-  Future<bool> hasCompletedDaily(String playerId, DateTime day) async =>
-      (_prefs.getStringList(_dailyKey(playerId)) ?? const <String>[])
-          .contains(_format(day));
+  Future<bool> hasCompletedDaily(String playerId, DateTime day) async {
+    final db = await _openDb();
+    final rows = await db.query(
+      'home_play_days',
+      columns: ['daily_completed'],
+      where: 'player_id = ? AND played_on = ?',
+      whereArgs: [playerId, _format(day)],
+      limit: 1,
+    );
+    return rows.isNotEmpty && rows.first['daily_completed'] == 1;
+  }
 
   @override
   Future<void> recordMatch(
@@ -53,16 +60,22 @@ class PrefsPlayHistorySource implements PlayHistorySource {
     required DateTime when,
     bool isDaily = false,
   }) async {
-    final key = _format(when);
-    await _add(_playKey(playerId), key);
-    if (isDaily) await _add(_dailyKey(playerId), key);
-  }
-
-  Future<void> _add(String storageKey, String value) async {
-    final list = [...?_prefs.getStringList(storageKey)];
-    if (!list.contains(value)) {
-      list.add(value);
-      await _prefs.setStringList(storageKey, list);
-    }
+    final db = await _openDb();
+    final day = StreakCalculator.dateOnly(when);
+    await db.transaction((transaction) async {
+      await transaction.insert('home_play_days', {
+        'player_id': playerId,
+        'played_on': _format(day),
+        'daily_completed': isDaily ? 1 : 0,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      if (isDaily) {
+        await transaction.update(
+          'home_play_days',
+          {'daily_completed': 1},
+          where: 'player_id = ? AND played_on = ?',
+          whereArgs: [playerId, _format(day)],
+        );
+      }
+    });
   }
 }

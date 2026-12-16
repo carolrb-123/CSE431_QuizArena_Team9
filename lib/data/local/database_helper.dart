@@ -21,17 +21,21 @@ class DatabaseHelper {
     _database = await openDatabase(
       databasePath,
       password: password,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) async {
         await db.execute(createPlayersTable);
         await _createAdditionalTables(db);
+        await db.execute(createHomePlayDaysTable);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createAdditionalTables(db);
+        }
+        if (oldVersion < 3) {
+          await db.execute(createHomePlayDaysTable);
         }
       },
     );
